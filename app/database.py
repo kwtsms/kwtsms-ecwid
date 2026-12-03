@@ -46,8 +46,9 @@ async def init_db() -> None:
                 status TEXT NOT NULL DEFAULT 'pending',
                 api_response TEXT,
                 msg_id TEXT,
-                points_charged INTEGER DEFAULT 0,
-                balance_after INTEGER DEFAULT 0
+                -- 2026-12-03 22:06 +03: REAL so decimal credits are kept (existing installs keep INTEGER affinity, SQLite still stores a float there), #2172
+                points_charged REAL DEFAULT 0,
+                balance_after REAL DEFAULT 0
             )
         """)
 
