@@ -102,10 +102,11 @@ class KwtSMSClient:
             data = await self._request("balance", {})
             # API returns "available" for current balance (not "balance")
             if data.get("result") == "OK" and "available" in data:
-                return {"success": True, "balance": int(data["available"])}
+                # 2026-12-03 22:06 +03: float() not int() so decimal credits are kept, #2172
+                return {"success": True, "balance": float(data["available"])}
             # Fallback: some accounts may use a different key
             if "available" in data:
-                return {"success": True, "balance": int(data["available"])}
+                return {"success": True, "balance": float(data["available"])}
             return {"success": False, "message": "Unexpected response format"}
         except KwtSMSError as e:
             # Map authentication failures to a generic message to prevent enumeration
@@ -113,14 +114,15 @@ class KwtSMSClient:
                 return {"success": False, "message": "Invalid credentials. Please check your username and password."}
             return {"success": False, "message": "Unable to connect to gateway. Please try again."}
 
-    async def get_balance(self) -> int:
+    async def get_balance(self) -> float:
         """Fetch current SMS credit balance.
 
         API returns: {"result":"OK","available":150,"purchased":1000}
         """
         data = await self._request("balance", {})
         # API uses "available" for current usable balance
-        balance = int(data.get("available", data.get("balance", 0)))
+        # 2026-12-03 22:06 +03: float() not int() so decimal credits are kept, #2172
+        balance = float(data.get("available", data.get("balance", 0)))
         await set_sync_data("balance", balance)
         return balance
 
@@ -227,8 +229,9 @@ class KwtSMSClient:
         result = {
             "success": True,
             "msg_id": data.get("msg-id", data.get("msg_id", "")),
-            "points_charged": int(data.get("points-charged", data.get("points_charged", 0))),
-            "balance_after": int(data.get("balance-after", data.get("balance_after", 0))),
+            # 2026-12-03 22:06 +03: float() not int() so decimal credits are kept, #2172
+            "points_charged": float(data.get("points-charged", data.get("points_charged", 0))),
+            "balance_after": float(data.get("balance-after", data.get("balance_after", 0))),
             "phone": normalized,
             "test": test,
         }
