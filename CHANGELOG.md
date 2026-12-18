@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-20
+
 ### Fixed
 - Decimal credit values (for example 1.5 credits per SMS) are now kept in the balance and SMS log instead of being cut to whole numbers. No upgrade step needed.
 
