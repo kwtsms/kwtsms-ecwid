@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Integration name and version sent with requests.
 
 ### Changed
-- UI colours now use --kwtsms-* theme tokens (light values unchanged); the privacy policy page follows the OS dark setting (2026-12-06 09:52 +03, #2225).
+- UI colours now use --kwtsms-* theme tokens (light values unchanged); the privacy policy page follows the OS dark setting.
 - Test mode hint updated (English and Arabic).
 
 ## [1.0.0] - 2026-03-18
