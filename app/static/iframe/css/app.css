@@ -1,4 +1,4 @@
-/* 2026-12-06 09:52 +03: every colour literal below is now var(--kwtsms-*, old light literal) so a host or user theme can override it. Ecwid Control Panel exposes no dark theme (docs.ecwid.com native app docs), so this iframe stays light by default; brand #FFA200 kept literal. Why: light/dark tokens recipe. #2225 */
+/* every colour literal below is now var(--kwtsms-*, old light literal) so a host or user theme can override it. Ecwid Control Panel exposes no dark theme (docs.ecwid.com native app docs), so this iframe stays light by default; brand #FFA200 kept literal. Why: light/dark tokens recipe. */
 /* kwtSMS for Ecwid - Custom Styles */
 /* Color palette: primary #FFA200, accent #79CCF2, text #434345 */
 
