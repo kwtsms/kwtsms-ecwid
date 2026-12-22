@@ -669,9 +669,17 @@ var Logs = (function () {
     return _i18nData['status.' + status] || String(status || '');
   }
 
+  // The server stores UTC; show the time of the person's own device
+  function localTime(utc) {
+    var d = new Date(String(utc || '').replace(' ', 'T') + 'Z');
+    if (isNaN(d)) return String(utc || '');
+    function two(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+  }
+
   function buildRow(log) {
     var badge = el('span', { className: 'badge badge-' + (log.status || 'pending') }, statusName(log.status));
-    var date = String(log.created_at || '').slice(0, 16);
+    var date = localTime(log.created_at);
     var msg = String(log.message || '');
     if (msg.length > 50) msg = msg.slice(0, 50) + '...';
 
