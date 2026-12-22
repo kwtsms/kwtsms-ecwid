@@ -73,6 +73,10 @@ One installation serves one store, set in `ECWID_STORE_ID`. Run a separate insta
 
 The settings page works only when opened from the Ecwid admin. Every `/api` request needs the session token the page receives then (`Authorization: Bearer ...`, valid for one hour).
 
+## Sending
+
+A send request is never repeated automatically, and a webhook event is processed once, also after a restart. If kwtSMS does not answer, the log shows "No answer": check the kwtSMS archive before sending again.
+
 ## API Endpoints
 
 | Endpoint | Method | Description |
@@ -88,6 +92,7 @@ The settings page works only when opened from the Ecwid admin. Every `/api` requ
 | `/api/templates/seed` | POST | Seed default templates for all event types |
 | `/api/gateway/login` | POST | Verify kwtSMS credentials, fetch Sender IDs |
 | `/api/gateway/balance` | GET | Current SMS credit balance |
+| `/api/gateway/balance/stored` | GET | Last balance received, without calling kwtSMS |
 | `/api/gateway/senderids` | GET | Available Sender IDs |
 | `/api/gateway/coverage` | GET | Coverage data by country |
 | `/api/gateway/test-sms` | POST | Send test SMS (always test=1) |

@@ -76,6 +76,7 @@ body {
 
 .app-logo {
   margin-inline-end: 8px;
+  vertical-align: middle;
 }
 
 /* Language switcher */
@@ -283,7 +284,14 @@ body {
   transition: var(--transition);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 6px;
+}
+
+/* a button that follows a field in a column must not stretch across it */
+.btn-inline {
+  align-self: flex-start;
 }
 
 .btn-primary {
@@ -374,7 +382,8 @@ body {
   box-shadow: 0 0 0 2px rgba(255, 162, 0, 0.15);
 }
 
-[dir="rtl"] .template-textarea { text-align: right; }
+/* the box follows the language of the text in it, not of the page */
+.template-textarea, .preview-text, .field-input { text-align: start; }
 
 .char-counter {
   font-size: 0.8rem;
@@ -489,6 +498,11 @@ body {
   margin-inline-start: auto;
 }
 
+.log-note {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--kwtsms-danger-text, #c62828);
+}
 .logs-table {
   width: 100%;
   border-collapse: collapse;
@@ -515,6 +529,7 @@ body {
 
 /* Status badges */
 .badge {
+  white-space: nowrap;
   display: inline-block;
   padding: 2px 8px;
   border-radius: 10px;
@@ -524,6 +539,7 @@ body {
 .badge-sent { background: var(--kwtsms-ok-soft, #e8f5e9); color: var(--kwtsms-ok-text, #2e7d32); }
 .badge-test { background: var(--kwtsms-info-soft, #e3f2fd); color: var(--kwtsms-info-text, #1565c0); }
 .badge-failed { background: var(--kwtsms-danger-soft, #ffebee); color: var(--kwtsms-danger-text, #c62828); }
+.badge-unknown,
 .badge-pending { background: var(--kwtsms-warn-soft, #fff8e1); color: var(--kwtsms-warn-text, #e65100); }
 
 .empty-state {
@@ -645,4 +661,19 @@ body {
   .tab-btn { padding: 8px 10px; font-size: 0.8rem; }
   .template-controls { flex-direction: column; align-items: flex-start; }
   .logs-filters { flex-direction: column; align-items: flex-start; }
+}
+
+/* narrow screens: one card per log row, so the table stays inside its box */
+@media (max-width: 600px) {
+  .logs-table, .logs-table tbody, .logs-table tr, .logs-table td { display: block; width: 100%; }
+  .logs-table thead { display: none; }
+  .logs-table tr { border: 1px solid var(--color-border); border-radius: var(--radius); margin-bottom: 8px; }
+  .logs-table td { display: flex; gap: 8px; border: 0; padding: 4px 10px; overflow-wrap: anywhere; text-align: start; }
+  .logs-table td::before { content: attr(data-label); flex: 0 0 76px; color: var(--color-muted); }
+  .logs-table td > * { min-width: 0; }
+  .logs-filters { flex-wrap: wrap; }
+  .tab-nav { padding: 0 4px; }
+  .tab-btn { padding: 10px 7px; font-size: 0.85rem; }
+  .help-table { table-layout: fixed; }
+  .help-table th, .help-table td { padding: 6px; overflow-wrap: anywhere; }
 }

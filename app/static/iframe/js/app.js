@@ -51,12 +51,12 @@ var API = (function () {
           return Promise.reject(new Error('locked'));
         }
         return res.json().then(function (json) {
-          if (!res.ok) throw new Error(json.message || 'Request failed');
+          if (!res.ok) throw new Error('request failed');
           return json;
         });
       })
       .catch(function (err) {
-        if (err.message !== 'locked') Toast.show(err.message || i18n('common.error'), 'error');
+        if (err.message !== 'locked') Toast.show(i18n('common.error'), 'error');
         throw err;
       });
   }
@@ -91,11 +91,30 @@ var _i18nData = {};
 
 function i18n(key) { return _i18nData[key] || key; }
 
+// translated text with {name} slots
+function tf(key, values) {
+  return i18n(key).replace(/\{(\w+)\}/g, function (m, name) { return name in values ? values[name] : m; });
+}
+
+// words a send or login failure in the page language, from the code the server returns
+function errorText(data) {
+  var code = data && (data.error_code || data.code);
+  if (data && data.error_code === 'rejected') return tf('error.rejected', { code: data.code || '-' });
+  return code && _i18nData['error.' + code] ? i18n('error.' + code) : i18n('common.error');
+}
+
+var TEST_MESSAGES = ['Test SMS from kwtSMS for Ecwid', 'رسالة تجريبية من kwtSMS لـ Ecwid'];
+
 function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach(function (node) {
     var val = _i18nData[node.getAttribute('data-i18n')];
     if (val) node.textContent = val;
   });
+  // the sample test message follows the language until the user writes their own
+  var sample = document.getElementById('test_sms_message');
+  if (sample && TEST_MESSAGES.indexOf(sample.value) !== -1 && _i18nData['gateway.test_message']) {
+    sample.value = _i18nData['gateway.test_message'];
+  }
 }
 
 // ============================================================
@@ -109,7 +128,8 @@ var App = (function () {
     var payload = params.get('payload');
 
     if (typeof EcwidApp !== 'undefined') {
-      EcwidApp.init({ app_id: '', autoloadedflag: true, autoheight: true });
+      var appId = document.querySelector('meta[name="ecwid-app-id"]').content;
+      EcwidApp.init({ app_id: appId, autoloadedflag: true, autoheight: true });
     }
 
     loadI18n(_lang).then(function () {
@@ -117,7 +137,7 @@ var App = (function () {
       var login = payload
         ? API.post('/auth/session', { payload: payload }).then(function (res) {
           API.setToken(res.token);
-          if (res.lang === 'ar') switchLang('ar');
+          if (res.lang === 'ar') return switchLang('ar');
         })
         : API.get('/api/settings');
       login.then(function () {
@@ -160,7 +180,18 @@ var App = (function () {
     document.documentElement.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
     document.getElementById('btn-lang-en').classList.toggle('active', lang === 'en');
     document.getElementById('btn-lang-ar').classList.toggle('active', lang === 'ar');
-    loadI18n(lang);
+    return loadI18n(lang).then(refresh);
+  }
+
+  // redraw what scripts build, data-i18n nodes are already done
+  function refresh() {
+    Integrations.redraw();
+    Gateway.redraw();
+    Templates.updateCounter();
+    if (document.getElementById('app-root').style.display !== 'none') {
+      Logs.loadStats();
+      Logs.load();
+    }
   }
 
   function loadI18n(lang) {
@@ -188,7 +219,11 @@ var Settings = (function () {
       setField('default_language', s.default_language || 'en');
       setField('admin_phones', s.admin_phones || '');
       setField('debug_enabled', s.debug_enabled === '1');
-      if (s.kwtsms_username) showGatewayConnected();
+      Gateway.selectSender(s.kwtsms_sender_id || '');
+      if (s.kwtsms_username) {
+        showGatewayConnected();
+        Gateway.loadStoredBalance();
+      }
     }).catch(function () {});
   }
 
@@ -234,11 +269,12 @@ var Gateway = (function () {
   function login() {
     var username = document.getElementById('kwtsms_username').value.trim();
     var password = document.getElementById('kwtsms_password').value;
-    if (!username || !password) { showError('Please enter both username and password.'); return; }
+    if (!username || !password) { showError(i18n('gateway.missing_login')); return; }
 
     var btn = document.getElementById('btn-login');
+    var label = btn.querySelector('span');
     btn.disabled = true;
-    btn.textContent = i18n('common.loading');
+    label.textContent = i18n('common.loading');
 
     API.post('/api/gateway/login', { username: username, password: password })
       .then(function (res) {
@@ -251,14 +287,14 @@ var Gateway = (function () {
           Settings.load();
           loadCoverage();
           hideError();
-          Toast.show(res.message || 'Connected');
+          Toast.show(i18n('gateway.connected'));
         } else {
-          showError(res.message || i18n('common.error'));
+          showError(errorText(res));
         }
       })
       .finally(function () {
         btn.disabled = false;
-        btn.textContent = i18n('gateway.login');
+        label.textContent = i18n('gateway.login');
       });
   }
 
@@ -271,8 +307,8 @@ var Gateway = (function () {
         updateBalance(undefined);
         populateSenderIDs([]);
         var coverageEl = document.getElementById('coverage-list');
-        if (coverageEl) { clearEl(coverageEl); coverageEl.appendChild(text('Not loaded yet. Please verify gateway credentials.')); }
-        Toast.show('Disconnected');
+        if (coverageEl) { clearEl(coverageEl); coverageEl.appendChild(text(i18n('gateway.coverage_not_loaded'))); }
+        Toast.show(i18n('gateway.disconnected'));
       });
   }
 
@@ -282,54 +318,91 @@ var Gateway = (function () {
     }).catch(function () {});
   }
 
+  var _sender = '';   // saved on the server
+  var _balance;       // last figure shown
+  var _coverage;      // last coverage answer
+
   function populateSenderIDs(ids) {
     var sel = document.getElementById('kwtsms_sender_id');
     if (!sel) return;
+    var current = sel.value || _sender;
     clearEl(sel);
-    sel.appendChild(el('option', { value: '' }, '-- Select Sender ID --'));
+    sel.appendChild(el('option', { value: '', 'data-i18n': 'gateway.select_senderid' }, i18n('gateway.select_senderid')));
     ids.forEach(function (id) {
       sel.appendChild(el('option', { value: id }, String(id)));
     });
+    selectSender(current);
+  }
+
+  // settings and the sender list arrive in any order, so both call this
+  function selectSender(id) {
+    var sel = document.getElementById('kwtsms_sender_id');
+    if (id) _sender = id;
+    var wanted = id || _sender;
+    var found = Array.prototype.some.call(sel.options, function (o) { return o.value === wanted; });
+    sel.value = found ? wanted : '';
+  }
+
+  function loadStoredBalance() {
+    API.get('/api/gateway/balance/stored').then(function (res) {
+      if (res.success && res.data) updateBalance(res.data.balance);
+    }).catch(function () {});
   }
 
   function refreshBalance() {
     API.get('/api/gateway/balance').then(function (res) {
       if (res.balance !== undefined) updateBalance(res.balance);
+      else Toast.show(i18n('common.error'), 'error');
     }).catch(function () {});
   }
 
   function updateBalance(bal) {
-    var displays = ['balance-display', 'gateway-balance-display'];
-    displays.forEach(function (id) {
+    _balance = bal;
+    var value = bal === undefined ? '--' : tf('gateway.credits', { n: bal });
+    ['balance-display', 'gateway-balance-display'].forEach(function (id) {
       var node = document.getElementById(id);
-      if (node) node.textContent = bal !== undefined ? bal + ' credits' : '--';
+      if (node) node.textContent = value;
     });
   }
 
   function loadCoverage() {
     API.get('/api/gateway/coverage').then(function (res) {
-      var container = document.getElementById('coverage-list');
-      if (!container) return;
-      clearEl(container);
-      if (!res.success || !res.data || !res.data.coverage) {
-        container.appendChild(text('Not loaded yet. Please verify gateway credentials.'));
-        return;
-      }
-      var items = res.data.coverage;
-      if (!items.length) {
-        container.appendChild(text('No coverage data available for this account. Contact kwtSMS support to activate international coverage.'));
-        return;
-      }
-      items.slice(0, 50).forEach(function (c) {
-        var name = c.name || c.country || '';
-        var cost = c.cost || c.price || '';
-        var row = el('div', { className: 'coverage-item' }, [
-          el('span', null, String(name)),
-          cost ? el('span', null, String(cost)) : null
-        ]);
-        container.appendChild(row);
-      });
+      _coverage = res;
+      drawCoverage();
     }).catch(function () {});
+  }
+
+  function drawCoverage() {
+    var container = document.getElementById('coverage-list');
+    var res = _coverage;
+    if (!container || !res) return;
+    container.removeAttribute('data-i18n');
+    clearEl(container);
+    if (!res.success || !res.data || !res.data.coverage) {
+      container.appendChild(text(i18n('gateway.coverage_not_loaded')));
+      return;
+    }
+    var items = res.data.coverage;
+    if (!items.length) {
+      container.appendChild(text(i18n('gateway.coverage_empty')));
+      return;
+    }
+    items.slice(0, 50).forEach(function (c) {
+      var prefix = String(c.prefix || '');
+      var name = _i18nData['country.' + prefix] || c.name || c.country || '';
+      if (prefix && name === prefix) name = '+' + prefix;
+      var cost = c.cost || c.price || '';
+      container.appendChild(el('div', { className: 'coverage-item' }, [
+        el('span', { dir: 'auto' }, String(name)),
+        cost ? el('span', null, String(cost)) : null
+      ]));
+    });
+  }
+
+  function redraw() {
+    updateBalance(_balance);
+    drawCoverage();
+    clearEl(document.getElementById('test-sms-result'));
   }
 
   function testSMS() {
@@ -337,20 +410,30 @@ var Gateway = (function () {
     var message = document.getElementById('test_sms_message').value.trim();
     var senderEl = document.getElementById('kwtsms_sender_id');
     var sender_id = senderEl ? senderEl.value : '';
-    if (!phone || !message || !sender_id) { Toast.show('Please fill in phone, message, and select a Sender ID.', 'error'); return; }
+    if (!phone || !message || !sender_id) { Toast.show(i18n('gateway.missing_test'), 'error'); return; }
 
+    var btn = document.getElementById('btn-test-sms');
     var resultEl = document.getElementById('test-sms-result');
+    function show(ok, msg) {
+      clearEl(resultEl);
+      // token colours instead of named colours (follows theme override)
+      var colour = ok ? 'var(--kwtsms-ok-text, #2e7d32)' : 'var(--kwtsms-danger-text, #c62828)';
+      resultEl.appendChild(el('span', { style: 'color:' + colour }, msg));
+    }
+    btn.disabled = true;   // a second click must not send a second message
     clearEl(resultEl);
-    resultEl.appendChild(text('Sending...'));
+    resultEl.appendChild(text(i18n('gateway.sending')));
 
     API.post('/api/gateway/test-sms', { phone: phone, message: message, sender_id: sender_id })
       .then(function (res) {
-        clearEl(resultEl);
-        var msg = res.success ? 'Sent successfully (test mode)' : 'Failed: ' + res.message;
-        // token colours instead of named colours (follows theme override)
-        var span = el('span', { style: 'color:' + (res.success ? 'var(--kwtsms-ok-text, #2e7d32)' : 'var(--kwtsms-danger-text, #c62828)') }, msg);
-        resultEl.appendChild(span);
-      });
+        var data = res.data || {};
+        if (res.success) show(true, i18n('gateway.sent_test'));
+        else if (data.unknown) show(false, i18n('error.no_answer'));
+        else show(false, tf('gateway.failed', { reason: errorText(data) }));
+      })
+      // the app itself did not answer, so whether the message left is not known
+      .catch(function () { show(false, i18n('error.no_answer')); })
+      .finally(function () { btn.disabled = false; });
   }
 
   function showError(msg) {
@@ -362,7 +445,11 @@ var Gateway = (function () {
     if (node) node.style.display = 'none';
   }
 
-  return { login: login, disconnect: disconnect, loadSenderIDs: loadSenderIDs, refreshBalance: refreshBalance, loadCoverage: loadCoverage, testSMS: testSMS };
+  return {
+    login: login, disconnect: disconnect, loadSenderIDs: loadSenderIDs, selectSender: selectSender,
+    loadStoredBalance: loadStoredBalance, refreshBalance: refreshBalance, loadCoverage: loadCoverage,
+    redraw: redraw, testSMS: testSMS
+  };
 })();
 
 // ============================================================
@@ -389,7 +476,9 @@ var Templates = (function () {
     _currentLang = lang;
     document.getElementById('tmpl-lang-en').classList.toggle('active', lang === 'en');
     document.getElementById('tmpl-lang-ar').classList.toggle('active', lang === 'ar');
-    document.getElementById('template-body').setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    var dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.getElementById('template-body').setAttribute('dir', dir);
+    document.getElementById('preview-text').setAttribute('dir', dir);
     load();
   }
 
@@ -401,7 +490,7 @@ var Templates = (function () {
       : API.post('/api/templates', { event_type: eventType, lang: _currentLang, body: body });
     fn.then(function (res) {
       if (res.success !== false) { Toast.show(i18n('common.success')); load(); }
-      else { Toast.show(res.message || i18n('common.error'), 'error'); }
+      else { Toast.show(i18n('common.error'), 'error'); }
     });
   }
 
@@ -434,8 +523,8 @@ var Templates = (function () {
     var remaining = len <= first ? (first - len) : (concat - (len % concat)) % concat;
 
     var counterEl = document.getElementById('char-counter');
-    counterEl.textContent = len + '/' + (pages <= 1 ? first : pages * concat) + ' ' +
-      i18n('templates.chars') + ' (' + (pages || 1) + ' ' + i18n('templates.pages') + ')';
+    counterEl.textContent = tf('templates.counter',
+      { len: len, max: pages <= 1 ? first : pages * concat, pages: pages || 1 });
     counterEl.className = 'char-counter' + (remaining <= 10 && remaining > 0 ? ' near-limit' : '') +
       (pages > 7 ? ' over-limit' : '');
   }
@@ -453,6 +542,17 @@ var Integrations = (function () {
     { key: 'order.fulfillment_updated', label: 'integrations.fulfillment_updated' }
   ];
   var _configs = {};
+
+  // keep unsaved choices when the language changes
+  function redraw() {
+    _events.forEach(function (ev) {
+      var enabledEl = document.getElementById('int-enabled-' + ev.key);
+      var recipientEl = document.getElementById('int-recipient-' + ev.key);
+      if (!enabledEl || !recipientEl) return;
+      _configs[ev.key] = { enabled: enabledEl.checked, recipient: recipientEl.value };
+    });
+    if (document.getElementById('int-enabled-' + _events[0].key)) render();
+  }
 
   function load() {
     API.get('/api/settings').then(function (res) {
@@ -522,7 +622,7 @@ var Integrations = (function () {
     })).then(function () { Toast.show(i18n('common.success')); });
   }
 
-  return { load: load, save: save };
+  return { load: load, save: save, redraw: redraw };
 })();
 
 // ============================================================
@@ -559,29 +659,46 @@ var Logs = (function () {
     });
   }
 
+  function eventName(type) {
+    var key = type === 'test' ? 'event.test' : 'integrations.' + String(type || '').replace('order.', '');
+    if (type === 'order.created') key = 'integrations.order_created';
+    return _i18nData[key] || String(type || '');
+  }
+
+  function statusName(status) {
+    return _i18nData['status.' + status] || String(status || '');
+  }
+
   function buildRow(log) {
-    var badge = el('span', { className: 'badge badge-' + (log.status || 'pending') }, String(log.status || ''));
+    var badge = el('span', { className: 'badge badge-' + (log.status || 'pending') }, statusName(log.status));
     var date = String(log.created_at || '').slice(0, 16);
     var msg = String(log.message || '');
     if (msg.length > 50) msg = msg.slice(0, 50) + '...';
 
+    function cell(key, child) {
+      return el('td', { 'data-label': i18n(key) }, [child]);
+    }
     var tr = el('tr', { style: 'cursor:pointer' }, [
-      el('td', null, date),
-      el('td', null, String(log.recipient || '')),
-      el('td', null, String(log.event_type || '')),
-      el('td', null, [badge]),
-      el('td', null, msg)
+      cell('logs.date', el('bdi', { dir: 'ltr' }, date)),
+      cell('logs.recipient', el('bdi', { dir: 'ltr' }, String(log.recipient || ''))),
+      cell('logs.event', el('span', null, eventName(log.event_type))),
+      cell('logs.status', badge),
+      cell('logs.message', el('div', null, [
+        el('div', { dir: 'auto' }, msg),
+        log.status === 'unknown' ? el('div', { className: 'log-note' }, i18n('error.no_answer')) : null
+      ]))
     ]);
     tr.addEventListener('click', function () { expand(log); });
     return tr;
   }
 
   function expand(log) {
-    var info = 'Message:\n' + (log.message || '') +
-      '\n\nAPI Response:\n' + (log.api_response || 'N/A') +
-      '\n\nMessage ID: ' + (log.msg_id || 'N/A') +
-      '\nPoints charged: ' + (log.points_charged || 0) +
-      '\nBalance after: ' + (log.balance_after || 0);
+    var note = log.status === 'unknown' ? i18n('error.no_answer') + '\n\n' : '';
+    var info = note + i18n('logs.message') + ':\n' + (log.message || '') +
+      '\n\n' + i18n('logs.api_response') + ':\n' + (log.api_response || '-') +
+      '\n\n' + i18n('logs.msg_id') + ': ' + (log.msg_id || '-') +
+      '\n' + i18n('logs.points') + ': ' + (log.points_charged || 0) +
+      '\n' + i18n('logs.balance_after') + ': ' + (log.balance_after || 0);
     alert(info);
   }
 
@@ -593,11 +710,12 @@ var Logs = (function () {
       if (!container) return;
       clearEl(container);
       [
-        { label: 'Total', val: res.total },
-        { label: 'Sent', val: res.sent },
-        { label: 'Test', val: res.test },
-        { label: 'Failed', val: res.failed },
-        { label: 'Today', val: res.today }
+        { label: i18n('stats.total'), val: res.total },
+        { label: i18n('status.sent'), val: res.sent },
+        { label: i18n('status.test'), val: res.test },
+        { label: i18n('status.failed'), val: res.failed },
+        { label: i18n('status.unknown'), val: res.unknown },
+        { label: i18n('stats.today'), val: res.today }
       ].forEach(function (s) {
         container.appendChild(el('div', { className: 'stat-item' }, [
           el('span', { className: 'stat-value' }, String(s.val)),
@@ -610,7 +728,7 @@ var Logs = (function () {
   function clear() {
     if (!confirm(i18n('common.confirm_delete'))) return;
     API.del('/api/logs?older_than_days=0').then(function () {
-      Toast.show('Logs cleared');
+      Toast.show(i18n('logs.cleared'));
       load();
       loadStats();
     });
