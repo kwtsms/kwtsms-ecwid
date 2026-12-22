@@ -2,11 +2,11 @@
 
 from fastapi import APIRouter
 
-from app.database import get_setting, get_sync_data, set_setting
+from app.database import get_setting, get_sync_data, set_setting, set_sync_data
 from app.models import APIResponse, BalanceResponse, GatewayLoginRequest, GatewayLoginResponse, TestSMSRequest
 from app.services.encryption import decrypt, encrypt
 from app.services.kwtsms import KwtSMSClient
-from app.services.sms import _log_sms
+from app.services.sms import send_logged
 from app.utils.logger import get_logger
 
 router = APIRouter()
@@ -26,6 +26,7 @@ async def gateway_login(body: GatewayLoginRequest) -> GatewayLoginResponse:
         if not result.get("success"):
             return GatewayLoginResponse(
                 success=False,
+                code=result.get("code", ""),
                 message=result.get("message", "Unable to verify credentials. Please check your username and password."),
             )
 
@@ -34,6 +35,7 @@ async def gateway_login(body: GatewayLoginRequest) -> GatewayLoginResponse:
         await set_setting("kwtsms_password", encrypt(body.password))
 
         balance = result.get("balance", 0)
+        await set_sync_data("balance", balance)
 
         # Fetch sender IDs
         sender_ids = []
@@ -58,6 +60,15 @@ async def gateway_login(body: GatewayLoginRequest) -> GatewayLoginResponse:
         )
     finally:
         await client.close()
+
+
+@router.get("/balance/stored")
+async def get_stored_balance() -> APIResponse:
+    """Last balance kwtSMS reported, without calling kwtSMS."""
+    sync = await get_sync_data("balance")
+    if not sync:
+        return APIResponse(success=False, message="No stored balance")
+    return APIResponse(success=True, data={"balance": sync["data"], "synced_at": sync["synced_at"]})
 
 
 @router.get("/balance")
@@ -105,12 +116,11 @@ async def send_test_sms(body: TestSMSRequest) -> APIResponse:
 
     client = KwtSMSClient(username, password)
     try:
-        result = await client.send(body.phone, body.message, body.sender_id, test=True)
-        # Log to sms_log so the Logs tab shows test sends
-        await _log_sms("test", body.phone, body.message, "test", result)
+        # send_logged writes the sms_log row, so the Logs tab shows test sends
+        result = await send_logged(client, body.phone, body.message, body.sender_id, True, "test", "test")
         if result.get("success"):
             return APIResponse(success=True, message="Sent successfully (test mode)", data=result)
-        return APIResponse(success=False, message=result.get("error", "Send failed"))
+        return APIResponse(success=False, message=result.get("error", "Send failed"), data=result)
     except Exception as e:
         await logger.error(f"Test SMS send error: {e}")
         return APIResponse(success=False, message="Failed to send test SMS")

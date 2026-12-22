@@ -45,8 +45,6 @@ def get_settings() -> Settings:
 
 # kwtSMS rate limits
 KWTSMS_RATE_LIMIT_SECONDS = 0.5
-KWTSMS_BATCH_SIZE = 200
-KWTSMS_BATCH_DELAY = 0.2
 KWTSMS_MIN_SEND_INTERVAL = 15
 
 # Ecwid API

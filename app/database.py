@@ -90,6 +90,14 @@ async def init_db() -> None:
             )
         """)
 
+        # Webhook events already taken, so a repeat from Ecwid never sends twice, also after a restart
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS webhook_events (
+                event_id TEXT PRIMARY KEY,
+                seen_at DATETIME DEFAULT (datetime('now'))
+            )
+        """)
+
         # Indexes
         await db.execute("CREATE INDEX IF NOT EXISTS idx_sms_log_created ON sms_log(created_at)")
         await db.execute("CREATE INDEX IF NOT EXISTS idx_sms_log_status ON sms_log(status)")

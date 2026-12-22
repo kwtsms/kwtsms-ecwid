@@ -7,8 +7,6 @@ import httpx
 
 from app import __version__  # version for the User-Agent
 from app.config import (
-    KWTSMS_BATCH_DELAY,
-    KWTSMS_BATCH_SIZE,
     KWTSMS_MIN_SEND_INTERVAL,
     KWTSMS_RATE_LIMIT_SECONDS,
     get_settings,
@@ -28,13 +26,32 @@ USER_AGENT = f"kwtsms-ecwid/{__version__}"
 _phone_send_times: dict[str, float] = {}
 
 
-class KwtSMSError(Exception):
-    """Custom exception for kwtSMS API errors."""
+# Shown when a send request went out and no usable answer came back
+NO_ANSWER = (
+    "No answer from kwtSMS. The message may have been sent: "
+    "check the kwtSMS archive before sending again."
+)
 
-    def __init__(self, message: str, code: str = "", details: dict | None = None):
+
+def _number(value) -> float:
+    """float() that never raises: a sent message stays sent even with an odd field in the answer."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+class KwtSMSError(Exception):
+    """Custom exception for kwtSMS API errors.
+
+    unknown=True means the request may have reached kwtSMS, so it must not be repeated blindly.
+    """
+
+    def __init__(self, message: str, code: str = "", details: dict | None = None, unknown: bool = False):
         self.message = message
         self.code = code
         self.details = details or {}
+        self.unknown = unknown
         super().__init__(self.message)
 
 
@@ -83,15 +100,22 @@ class KwtSMSClient:
             data = response.json()
             await logger.debug(f"kwtSMS response: /{endpoint}/ status={response.status_code}")
             return data
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            # no connection was made, so nothing left this server
+            await logger.error(f"kwtSMS not reachable: /{endpoint}/")
+            raise KwtSMSError("Could not reach kwtSMS", code="NOT_SENT")
         except httpx.TimeoutException:
             await logger.error(f"kwtSMS timeout: /{endpoint}/")
-            raise KwtSMSError("Request timed out", code="TIMEOUT")
+            raise KwtSMSError("Request timed out", code="TIMEOUT", unknown=True)
         except httpx.HTTPStatusError as e:
-            await logger.error(f"kwtSMS HTTP error: /{endpoint}/ status={e.response.status_code}")
-            raise KwtSMSError(f"HTTP error {e.response.status_code}", code=str(e.response.status_code))
+            status = e.response.status_code
+            await logger.error(f"kwtSMS HTTP error: /{endpoint}/ status={status}")
+            # a 4xx is a refusal; 408 and anything else leaves the outcome open
+            refused = 400 <= status < 500 and status != 408
+            raise KwtSMSError(f"HTTP error {status}", code=str(status), unknown=not refused)
         except Exception as e:
-            await logger.error(f"kwtSMS error: /{endpoint}/ {e}")
-            raise KwtSMSError(str(e))
+            await logger.error(f"kwtSMS error: /{endpoint}/ {type(e).__name__}")
+            raise KwtSMSError("Connection lost or unreadable answer", code="NO_ANSWER", unknown=True)
 
     async def login(self) -> dict:
         """Verify credentials by calling /balance/. Returns success status and balance.
@@ -107,12 +131,27 @@ class KwtSMSClient:
             # Fallback: some accounts may use a different key
             if "available" in data:
                 return {"success": True, "balance": float(data["available"])}
-            return {"success": False, "message": "Unexpected response format"}
+            code = str(data.get("code", ""))
+            if code in ("ERR003", "ERR004", "ERR005"):
+                return {
+                    "success": False,
+                    "code": "invalid_credentials",
+                    "message": "Invalid credentials. Please check your username and password.",
+                }
+            return {"success": False, "code": "no_connection", "message": "Unexpected response format"}
         except KwtSMSError as e:
             # Map authentication failures to a generic message to prevent enumeration
             if e.code in ("403", "ERR003", "ERR004", "ERR005"):
-                return {"success": False, "message": "Invalid credentials. Please check your username and password."}
-            return {"success": False, "message": "Unable to connect to gateway. Please try again."}
+                return {
+                    "success": False,
+                    "code": "invalid_credentials",
+                    "message": "Invalid credentials. Please check your username and password.",
+                }
+            return {
+                "success": False,
+                "code": "no_connection",
+                "message": "Unable to connect to gateway. Please try again.",
+            }
 
     async def get_balance(self) -> float:
         """Fetch current SMS credit balance.
@@ -186,18 +225,18 @@ class KwtSMSClient:
             normalized = normalize_phone(recipient)
         except ValueError as e:
             await logger.warning(f"Phone normalization failed: {e}", {"recipient": mask_phone(recipient)})
-            return {"success": False, "error": str(e)}
+            return {"success": False, "error": str(e), "error_code": "bad_phone"}
 
         # 2. Verify locally
         is_valid, error_msg = verify_local(normalized)
         if not is_valid:
             await logger.warning(f"Phone validation failed: {error_msg}", {"phone": mask_phone(normalized)})
-            return {"success": False, "error": error_msg}
+            return {"success": False, "error": error_msg, "error_code": "bad_phone"}
 
         # 3. Clean message
         cleaned = clean_message(message)
         if not cleaned:
-            return {"success": False, "error": "Message is empty after cleaning"}
+            return {"success": False, "error": "Message is empty after cleaning", "error_code": "empty_message"}
 
         # 4. Check per-phone rate limit (module-level dict, survives across client instances)
         now = time.monotonic()
@@ -207,7 +246,11 @@ class KwtSMSClient:
             await logger.warning(
                 f"Rate limited: {mask_phone(normalized)} sent too recently, wait {remaining:.0f}s"
             )
-            return {"success": False, "error": f"Rate limited. Wait {remaining:.0f} seconds."}
+            return {
+                "success": False,
+                "error": f"Rate limited. Wait {remaining:.0f} seconds.",
+                "error_code": "rate_limited",
+            }
 
         # 5. Build payload and send
         payload = {
@@ -217,10 +260,28 @@ class KwtSMSClient:
             "test": 1 if test else 0,
         }
 
+        unknown = {"success": False, "unknown": True, "error": NO_ANSWER, "error_code": "no_answer", "test": test}
         try:
             data = await self._request("send", payload)
         except KwtSMSError as e:
-            return {"success": False, "error": e.message, "code": e.code}
+            if e.unknown:
+                _phone_send_times[normalized] = time.monotonic()
+                return {**unknown, "code": e.code}
+            reason = "not_sent" if e.code == "NOT_SENT" else "rejected"
+            return {"success": False, "error": e.message, "code": e.code, "error_code": reason}
+
+        outcome = data.get("result") if isinstance(data, dict) else None
+        if outcome == "ERROR":
+            code = str(data.get("code", ""))
+            return {
+                "success": False,
+                "error": str(data.get("description") or code or "Send failed"),
+                "code": code,
+                "error_code": "rejected",
+            }
+        if outcome != "OK":
+            _phone_send_times[normalized] = time.monotonic()
+            return unknown
 
         # 6. Update module-level per-phone tracker
         _phone_send_times[normalized] = time.monotonic()
@@ -230,72 +291,22 @@ class KwtSMSClient:
             "success": True,
             "msg_id": data.get("msg-id", data.get("msg_id", "")),
             # float() not int() so decimal credits are kept
-            "points_charged": float(data.get("points-charged", data.get("points_charged", 0))),
-            "balance_after": float(data.get("balance-after", data.get("balance_after", 0))),
+            "points_charged": _number(data.get("points-charged", data.get("points_charged", 0))),
+            "balance_after": _number(data.get("balance-after", data.get("balance_after", 0))),
             "phone": normalized,
             "test": test,
         }
 
-        # 8. Cache updated balance
-        if result["balance_after"]:
-            await set_sync_data("balance", result["balance_after"])
-
-        await logger.info(
-            f"SMS {'test ' if test else ''}sent to {mask_phone(normalized)}",
-            {"msg_id": result["msg_id"], "points": result["points_charged"]},
-        )
+        # 8. Cache updated balance. The message is out: nothing here may turn that into a failure.
+        try:
+            if result["balance_after"]:
+                await set_sync_data("balance", result["balance_after"])
+            await logger.info(
+                f"SMS {'test ' if test else ''}sent to {mask_phone(normalized)}",
+                {"msg_id": result["msg_id"], "points": result["points_charged"]},
+            )
+        except Exception:
+            pass
 
         return result
 
-    async def bulk_send(
-        self, recipients: list[str], message: str, sender_id: str, test: bool = True
-    ) -> list[dict]:
-        """Send SMS to multiple recipients in batches of 200."""
-        # Normalize and verify all numbers
-        valid_numbers = []
-        results = []
-        for r in recipients:
-            try:
-                normalized = normalize_phone(r)
-                is_valid, error_msg = verify_local(normalized)
-                if is_valid:
-                    valid_numbers.append(normalized)
-                else:
-                    results.append({"phone": r, "success": False, "error": error_msg})
-            except ValueError as e:
-                results.append({"phone": r, "success": False, "error": str(e)})
-
-        if not valid_numbers:
-            return results
-
-        # Clean message once
-        cleaned = clean_message(message)
-        if not cleaned:
-            return [{"phone": r, "success": False, "error": "Empty message"} for r in recipients]
-
-        # Split into batches
-        for i in range(0, len(valid_numbers), KWTSMS_BATCH_SIZE):
-            batch = valid_numbers[i : i + KWTSMS_BATCH_SIZE]
-            payload = {
-                "sender": sender_id,
-                "mobile": ",".join(batch),   # API field is "mobile" not "numbers"
-                "message": cleaned,
-                "test": 1 if test else 0,
-            }
-            try:
-                data = await self._request("send", payload)
-                for phone in batch:
-                    results.append({
-                        "phone": phone,
-                        "success": True,
-                        "msg_id": data.get("msg-id", data.get("msg_id", "")),
-                    })
-            except KwtSMSError as e:
-                for phone in batch:
-                    results.append({"phone": phone, "success": False, "error": e.message})
-
-            # Delay between batches
-            if i + KWTSMS_BATCH_SIZE < len(valid_numbers):
-                await asyncio.sleep(KWTSMS_BATCH_DELAY)
-
-        return results

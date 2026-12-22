@@ -29,6 +29,7 @@ class GatewayLoginResponse(BaseModel):
     balance: float | None = None
     sender_ids: list[str] = []
     message: str = ""
+    code: str = ""  # why a login failed, so the page can word it in its own language
 
 
 class TestSMSRequest(BaseModel):

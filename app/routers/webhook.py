@@ -7,7 +7,7 @@ from typing import Callable
 from fastapi import APIRouter, Request, Response
 
 from app.config import get_settings
-from app.database import execute_query, fetch_one, get_setting
+from app.database import execute_query, get_db, get_setting
 from app.models import EcwidWebhookPayload
 from app.services.ecwid import EcwidClient, verify_webhook_signature
 from app.services.sms import process_order_created, process_order_updated
@@ -16,9 +16,17 @@ from app.utils.logger import get_logger
 router = APIRouter()
 logger = get_logger("webhook")
 
-# Track processed event IDs to deduplicate
-_processed_events: set[str] = set()
-_MAX_PROCESSED_CACHE = 1000
+# How long a taken event id is remembered. Ecwid repeats an event for 24 hours.
+_EVENT_MEMORY = "-30 days"
+
+
+async def _claim_event(event_id: str) -> bool:
+    """True only for the first delivery of an event id."""
+    async with get_db() as db:
+        await db.execute("DELETE FROM webhook_events WHERE seen_at < datetime('now', ?)", (_EVENT_MEMORY,))
+        cursor = await db.execute("INSERT OR IGNORE INTO webhook_events (event_id) VALUES (?)", (event_id,))
+        await db.commit()
+        return cursor.rowcount == 1
 
 
 def _task_done_callback(task: asyncio.Task) -> None:
@@ -127,18 +135,10 @@ async def handle_ecwid_webhook(request: Request) -> Response:
         await logger.warning(f"Webhook ignored: store {payload.storeId} is not the configured store")
         return Response(status_code=200, content='{"status": "ignored"}')
 
-    # Deduplicate
-    if payload.eventId in _processed_events:
+    # Deduplicate. The claim is one atomic insert, so parallel deliveries cannot both pass.
+    if not await _claim_event(payload.eventId):
         await logger.info(f"Duplicate event {payload.eventId}, skipping")
         return Response(status_code=200, content='{"status": "ok"}')
-
-    # Track event
-    _processed_events.add(payload.eventId)
-    if len(_processed_events) > _MAX_PROCESSED_CACHE:
-        # Remove oldest entries (approximate, sets are unordered)
-        to_remove = list(_processed_events)[:_MAX_PROCESSED_CACHE // 2]
-        for e in to_remove:
-            _processed_events.discard(e)
 
     await logger.info(
         f"Received webhook: {payload.eventType} entity={payload.entityId} store={payload.storeId}"
