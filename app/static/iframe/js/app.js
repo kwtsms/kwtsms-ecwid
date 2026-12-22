@@ -33,27 +33,36 @@ function clearEl(node) {
 // API helper
 // ============================================================
 var API = (function () {
+  var _token = '';
+
   function request(method, path, data) {
     var opts = {
       method: method,
       headers: { 'Content-Type': 'application/json' }
     };
+    if (_token) opts.headers.Authorization = 'Bearer ' + _token;
     if (data !== undefined) opts.body = JSON.stringify(data);
 
     return fetch(path, opts)
       .then(function (res) {
+        // no valid session: replace the page with the "open again from Ecwid" message
+        if (res.status === 401 || res.status === 403) {
+          App.lock();
+          return Promise.reject(new Error('locked'));
+        }
         return res.json().then(function (json) {
           if (!res.ok) throw new Error(json.message || 'Request failed');
           return json;
         });
       })
       .catch(function (err) {
-        Toast.show(err.message || i18n('common.error'), 'error');
+        if (err.message !== 'locked') Toast.show(err.message || i18n('common.error'), 'error');
         throw err;
       });
   }
 
   return {
+    setToken: function (token) { _token = token; },
     get: function (path) { return request('GET', path); },
     post: function (path, data) { return request('POST', path, data); },
     put: function (path, data) { return request('PUT', path, data); },
@@ -104,28 +113,32 @@ var App = (function () {
     }
 
     loadI18n(_lang).then(function () {
-      if (payload) {
-        API.post('/api/settings/init', { payload: payload })
-          .then(function (res) {
-            if (res.data && res.data.lang) switchLang(res.data.lang === 'ar' ? 'ar' : 'en');
-            showApp();
-            Settings.load();
-            Gateway.loadSenderIDs();
-            Logs.loadStats();
-          })
-          .catch(function () { showApp(); Settings.load(); });
-      } else {
+      // without a payload the first API call is refused, except in local development
+      var login = payload
+        ? API.post('/auth/session', { payload: payload }).then(function (res) {
+          API.setToken(res.token);
+          if (res.lang === 'ar') switchLang('ar');
+        })
+        : API.get('/api/settings');
+      login.then(function () {
         showApp();
         Settings.load();
         Gateway.loadSenderIDs();
         Logs.loadStats();
-      }
+      }).catch(lock);
     });
   }
 
   function showApp() {
     document.getElementById('app-loading').style.display = 'none';
     document.getElementById('app-root').style.display = 'block';
+  }
+
+  function lock() {
+    API.setToken('');
+    document.getElementById('app-loading').style.display = 'none';
+    document.getElementById('app-root').style.display = 'none';
+    document.getElementById('app-locked').style.display = 'block';
   }
 
   function switchTab(name) {
@@ -159,7 +172,7 @@ var App = (function () {
 
   function getCurrentLang() { return _lang; }
 
-  return { init: init, switchTab: switchTab, switchLang: switchLang, loadI18n: loadI18n, getCurrentLang: getCurrentLang };
+  return { init: init, lock: lock, switchTab: switchTab, switchLang: switchLang, loadI18n: loadI18n, getCurrentLang: getCurrentLang };
 })();
 
 // ============================================================

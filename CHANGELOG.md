@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Decimal credit values (for example 1.5 credits per SMS) are now kept in the balance and SMS log instead of being cut to whole numbers. No upgrade step needed.
+- Bug fixes.
 
 ### Added
 - Integration name and version sent with requests.
+- The settings page now requires opening from the Ecwid admin. Set `ECWID_STORE_ID` in `.env` when upgrading.
 
 ### Changed
 - UI colours now use --kwtsms-* theme tokens (light values unchanged); the privacy policy page follows the OS dark setting.

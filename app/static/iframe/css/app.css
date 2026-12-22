@@ -28,6 +28,13 @@ body {
 }
 
 /* Loading */
+.app-locked {
+  max-width: 480px;
+  margin: 40px auto;
+  padding: 0 16px;
+  text-align: center;
+}
+
 .app-loading {
   display: flex;
   flex-direction: column;

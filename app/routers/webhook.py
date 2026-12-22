@@ -1,6 +1,7 @@
 """Ecwid webhook event handler."""
 
 import asyncio
+import json
 from typing import Callable
 
 from fastapi import APIRouter, Request, Response
@@ -102,20 +103,29 @@ async def handle_ecwid_webhook(request: Request) -> Response:
     signature = request.headers.get("X-Ecwid-Webhook-Signature", "")
     if not settings.ecwid_client_secret:
         await logger.warning("Webhook rejected: ECWID_CLIENT_SECRET not configured")
-        return Response(status_code=401, content='{"error": "Server misconfiguration"}')
-    if not verify_webhook_signature(body, signature, settings.ecwid_client_secret):
+        return Response(status_code=401, content='{"error": "Invalid signature"}')
+
+    # The signed values are inside the body, so read them before anything else is trusted
+    try:
+        data = json.loads(body)
+        signed = (data["eventCreated"], data["eventId"])
+    except (ValueError, KeyError, TypeError):
+        signed = None
+    if signed is None or not verify_webhook_signature(*signed, signature, settings.ecwid_client_secret):
         await logger.warning("Invalid webhook signature")
         return Response(status_code=401, content='{"error": "Invalid signature"}')
 
     # Parse payload
     try:
-        import json
-
-        data = json.loads(body)
         payload = EcwidWebhookPayload(**data)
-    except Exception as e:
-        await logger.error(f"Failed to parse webhook payload: {e}")
+    except Exception:
+        await logger.error("Failed to parse webhook payload")
         return Response(status_code=400, content='{"error": "Invalid payload"}')
+
+    # One store per installation: acknowledge and drop events of any other store
+    if str(payload.storeId) != settings.ecwid_store_id.strip():
+        await logger.warning(f"Webhook ignored: store {payload.storeId} is not the configured store")
+        return Response(status_code=200, content='{"status": "ignored"}')
 
     # Deduplicate
     if payload.eventId in _processed_events:
