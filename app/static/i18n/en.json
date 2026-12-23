@@ -132,6 +132,7 @@
   "common.cancel": "Cancel",
   "common.loading": "Loading...",
   "common.success": "Saved successfully.",
+  "templates.empty": "Write the message text first.",
   "common.error": "An error occurred. Please try again.",
   "common.confirm_delete": "Are you sure? This cannot be undone.",
   "country.965": "Kuwait",

@@ -132,6 +132,7 @@
   "common.cancel": "إلغاء",
   "common.loading": "جاري التحميل...",
   "common.success": "تم الحفظ بنجاح.",
+  "templates.empty": "اكتب نص الرسالة أولاً.",
   "common.error": "حدث خطأ. حاول مرة أخرى.",
   "common.confirm_delete": "هل أنت متأكد؟ لا يمكن التراجع عن هذا.",
   "country.965": "الكويت",

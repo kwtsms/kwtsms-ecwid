@@ -485,6 +485,7 @@ var Templates = (function () {
   function save() {
     var eventType = document.getElementById('template-event-type').value;
     var body = document.getElementById('template-body').value;
+    if (!body.trim()) { Toast.show(i18n('templates.empty'), 'error'); return; }
     var fn = _currentTemplateId
       ? API.put('/api/templates/' + _currentTemplateId, { body: body })
       : API.post('/api/templates', { event_type: eventType, lang: _currentLang, body: body });
