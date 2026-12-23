@@ -106,9 +106,9 @@ async def _payload_expired(payload: str) -> bool:
     max_age = get_settings().ecwid_payload_max_age
     if max_age <= 0:
         return False
-    # hash the ciphertext bytes, so re-encoding the same payload does not reset its age
+    # hash the ciphertext bytes without the 16-byte IV, so neither re-encoding nor another IV resets the age
     raw = base64.urlsafe_b64decode(payload.replace("+", "-").replace("/", "_") + "=" * (-len(payload) % 4))
-    digest = hashlib.sha256(raw).hexdigest()
+    digest = hashlib.sha256(raw[16:]).hexdigest()
     now = int(time.time())
     await execute_query("INSERT OR IGNORE INTO payload_seen (digest, first_seen) VALUES (?, ?)", (digest, now))
     row = await fetch_one("SELECT first_seen FROM payload_seen WHERE digest = ?", (digest,))

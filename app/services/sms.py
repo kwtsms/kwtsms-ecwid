@@ -1,6 +1,7 @@
 """SMS processing orchestration: template rendering, normalization, sending."""
 
 import json
+import re
 
 from app.database import fetch_one, get_db, get_setting
 from app.services.encryption import decrypt
@@ -48,6 +49,12 @@ async def _get_template(event_type: str, lang: str) -> str | None:
     return row["body"] if row else None
 
 
+def clean_name(name) -> str:
+    """Buyers type their own name: keep links and markup out of an SMS sent under the store's Sender ID."""
+    name = re.sub(r"[<>/\\:.\x00-\x1f\x7f]+", " ", str(name or ""))
+    return " ".join(name.split())[:30].strip()
+
+
 def render_template(template_body: str, order: dict, store_name: str = "") -> str:
     """Replace placeholders in a template with order data.
 
@@ -56,7 +63,7 @@ def render_template(template_body: str, order: dict, store_name: str = "") -> st
     """
     placeholders = {
         "{order_id}": str(order.get("order_number", order.get("orderNumber", ""))),
-        "{customer_name}": order.get("customer_name", order.get("shippingPerson", {}).get("name", "Customer")),
+        "{customer_name}": clean_name(order.get("customer_name", order.get("shippingPerson", {}).get("name", "Customer"))),
         "{total}": str(order.get("total", "")),
         "{currency}": order.get("currency", ""),
         "{status}": order.get("payment_status", order.get("fulfillment_status", "")),

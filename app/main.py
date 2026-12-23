@@ -61,14 +61,13 @@ _MAX_BODY = 256 * 1024
 
 
 class _BodyLimit:
-    """Refuse an oversized body on the open endpoints without reading all of it."""
+    """Refuse an oversized body on every path, before the login check, without reading all of it."""
 
     def __init__(self, inner):
         self.inner = inner
 
     async def __call__(self, scope, receive, send):
-        path = scope.get("path", "")
-        if scope["type"] != "http" or not (path.startswith("/webhook") or path == "/auth/session"):
+        if scope["type"] != "http":
             return await self.inner(scope, receive, send)
 
         too_large = JSONResponse(status_code=413, content={"error": "Request too large"})

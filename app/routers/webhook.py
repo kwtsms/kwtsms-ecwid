@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from typing import Callable
 
 from fastapi import APIRouter, Request, Response
@@ -18,6 +19,7 @@ logger = get_logger("webhook")
 
 # How long a taken event id is remembered. Ecwid repeats an event for 24 hours.
 _EVENT_MEMORY = "-30 days"
+_MAX_EVENT_AGE = 48 * 3600
 
 
 async def _claim_event(event_id: str) -> bool:
@@ -133,6 +135,11 @@ async def handle_ecwid_webhook(request: Request) -> Response:
     # One store per installation: acknowledge and drop events of any other store
     if str(payload.storeId) != settings.ecwid_store_id.strip():
         await logger.warning(f"Webhook ignored: store {payload.storeId} is not the configured store")
+        return Response(status_code=200, content='{"status": "ignored"}')
+
+    # Event ids are forgotten after 30 days, so an old signed event must not come back. Ecwid retries for 24 hours.
+    if payload.eventCreated < time.time() - _MAX_EVENT_AGE:
+        await logger.warning(f"Webhook ignored: event {payload.eventId} is older than 48 hours")
         return Response(status_code=200, content='{"status": "ignored"}')
 
     # Deduplicate. The claim is one atomic insert, so parallel deliveries cannot both pass.
