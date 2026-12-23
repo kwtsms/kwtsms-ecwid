@@ -19,6 +19,7 @@ _VALID_LANGS = {"en", "ar"}
 class PreviewRequest(BaseModel):
     body: str
     lang: str = "auto"
+    event_type: str = ""
 
 # Default templates seeded on first install
 _DEFAULT_TEMPLATES = [
@@ -26,6 +27,12 @@ _DEFAULT_TEMPLATES = [
     ("order.created", "ar", "مرحبا {customer_name}, تم استلام طلبك رقم #{order_id}. المجموع: {total} {currency}. شكرا لتسوقك في {store_name}."),
     ("order.payment_updated", "en", "Order #{order_id} payment status: {status}. Thank you, {store_name}."),
     ("order.payment_updated", "ar", "طلب رقم #{order_id} حالة الدفع: {status}. شكرا, {store_name}."),
+    ("order.fulfillment_updated", "en", "Order #{order_id} status: {status}. Tracking: {tracking}. {store_name}"),
+    ("order.fulfillment_updated", "ar", "طلب رقم #{order_id} حالة الطلب: {status}. التتبع: {tracking}. {store_name}"),
+]
+
+# Earlier default texts: "has been" does not fit every status name
+_OLD_DEFAULTS = [
     ("order.fulfillment_updated", "en", "Order #{order_id} has been {status}. Tracking: {tracking}. {store_name}"),
     ("order.fulfillment_updated", "ar", "طلب رقم #{order_id} تم {status}. التتبع: {tracking}. {store_name}"),
 ]
@@ -156,9 +163,10 @@ async def preview_template(body: PreviewRequest) -> dict:
         "date": "2026-03-17",
     }
 
-    rendered = render_template(template_body, sample_order, store_name="My Store")
     if lang == "auto":
-        lang = detect_language(rendered)
+        lang = detect_language(template_body)
+    status = "SHIPPED" if body.event_type == "order.fulfillment_updated" else "PAID"
+    rendered = render_template(template_body, sample_order, "My Store", lang, status)
     pages, remaining = count_pages(rendered, lang)
 
     return {
@@ -173,6 +181,13 @@ async def preview_template(body: PreviewRequest) -> dict:
 @router.post("/seed")
 async def seed_default_templates() -> APIResponse:
     """Seed default templates if none exist. Idempotent."""
+    # An untouched old default gets the new wording; a text the merchant edited stays
+    for event_type, lang, old in _OLD_DEFAULTS:
+        new = next(b for e, l, b in _DEFAULT_TEMPLATES if (e, l) == (event_type, lang))
+        await execute_query(
+            "UPDATE templates SET body = ? WHERE event_type = ? AND lang = ? AND body = ?", (new, event_type, lang, old)
+        )
+
     existing = await fetch_one("SELECT COUNT(*) as cnt FROM templates")
     if existing and existing["cnt"] > 0:
         return APIResponse(success=True, message=f"Templates already exist ({existing['cnt']} found), skipping seed")

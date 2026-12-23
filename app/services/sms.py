@@ -55,18 +55,51 @@ def clean_name(name) -> str:
     return " ".join(name.split())[:30].strip()
 
 
-def render_template(template_body: str, order: dict, store_name: str = "") -> str:
+# Ecwid sends status codes (AWAITING_PAYMENT); the customer reads these words
+STATUS_NAMES = {
+    "AWAITING_PAYMENT": ("awaiting payment", "بانتظار الدفع"),
+    "PAID": ("paid", "مدفوع"),
+    "CANCELLED": ("cancelled", "ملغي"),
+    "REFUNDED": ("refunded", "تم رد المبلغ"),
+    "PARTIALLY_REFUNDED": ("partially refunded", "تم رد جزء من المبلغ"),
+    "INCOMPLETE": ("incomplete", "غير مكتمل"),
+    "AWAITING_PROCESSING": ("awaiting processing", "بانتظار التجهيز"),
+    "PROCESSING": ("being prepared", "قيد التجهيز"),
+    "SHIPPED": ("shipped", "تم الشحن"),
+    "OUT_FOR_DELIVERY": ("out for delivery", "خرج للتوصيل"),
+    "READY_FOR_PICKUP": ("ready for pickup", "جاهز للاستلام"),
+    "DELIVERED": ("delivered", "تم التوصيل"),
+    "WILL_NOT_DELIVER": ("will not be delivered", "لن يتم التوصيل"),
+    "RETURNED": ("returned", "تم الإرجاع"),
+}
+
+
+def status_name(code: str, lang: str, custom: dict | None = None) -> str:
+    """Status in the words of the SMS language; the store's own name for a custom status."""
+    own = (custom or {}).get(code)
+    if own:
+        return clean_name(own.get(lang) or own["name"])
+    names = STATUS_NAMES.get(code)
+    if names:
+        return names[1 if lang == "ar" else 0]
+    # an unknown code means nothing to a customer
+    return ("محدثة" if lang == "ar" else "updated") if code else ""
+
+
+def render_template(template_body: str, order: dict, store_name: str = "", lang: str = "en", status: str = "") -> str:
     """Replace placeholders in a template with order data.
 
     Supported placeholders: {order_id}, {customer_name}, {total},
     {status}, {tracking}, {store_name}, {currency}, {date}.
+
+    status is the code that changed; without it the payment status is shown.
     """
     placeholders = {
         "{order_id}": str(order.get("order_number", order.get("orderNumber", ""))),
         "{customer_name}": clean_name(order.get("customer_name", order.get("shippingPerson", {}).get("name", "Customer"))),
         "{total}": str(order.get("total", "")),
         "{currency}": order.get("currency", ""),
-        "{status}": order.get("payment_status", order.get("fulfillment_status", "")),
+        "{status}": status_name(status or order.get("payment_status", ""), lang, order.get("status_names")),
         "{tracking}": order.get("tracking_number", order.get("trackingNumber", "")),
         "{store_name}": store_name or order.get("store_name", ""),
         "{date}": order.get("createDate", order.get("date", "")),
@@ -165,6 +198,30 @@ async def send_notification(phone: str, message: str, event_type: str, template_
         await client.close()
 
 
+async def _send_event(order: dict, config: dict, rendered: str, event_type: str, lang: str) -> list[dict]:
+    """Send one event's text to the recipients the merchant chose: customer, admin or both."""
+    recipient_type = config.get("recipient", "both")
+    results = []
+
+    # Send to customer
+    if recipient_type in ("customer", "both"):
+        customer_phone = order.get("customer_phone", "")
+        if customer_phone:
+            result = await send_notification(customer_phone, rendered, event_type, f"{event_type}_{lang}")
+            results.append(result)
+        else:
+            await logger.warning(f"No customer phone found for {event_type}")
+
+    # Send to admin
+    if recipient_type in ("admin", "both"):
+        admin_phones_raw = await get_setting("admin_phones") or ""
+        for phone in [p.strip() for p in admin_phones_raw.split(",") if p.strip()]:
+            result = await send_notification(phone, rendered, event_type, f"{event_type}_{lang}")
+            results.append(result)
+
+    return results
+
+
 async def process_order_created(order: dict, store_name: str = "") -> list[dict]:
     """Process an order.created event. Send SMS to customer and/or admin."""
     config = await _get_integration_config("order.created")
@@ -178,27 +235,8 @@ async def process_order_created(order: dict, store_name: str = "") -> list[dict]
         await logger.warning(f"No active template for order.created/{lang}")
         return []
 
-    rendered = render_template(template_body, order, store_name)
-    recipient_type = config.get("recipient", "both")
-    results = []
-
-    # Send to customer
-    if recipient_type in ("customer", "both"):
-        customer_phone = order.get("customer_phone", "")
-        if customer_phone:
-            result = await send_notification(customer_phone, rendered, "order.created", f"order.created_{lang}")
-            results.append(result)
-        else:
-            await logger.warning("No customer phone found for order.created")
-
-    # Send to admin
-    if recipient_type in ("admin", "both"):
-        admin_phones_raw = await get_setting("admin_phones") or ""
-        for phone in [p.strip() for p in admin_phones_raw.split(",") if p.strip()]:
-            result = await send_notification(phone, rendered, "order.created", f"order.created_{lang}")
-            results.append(result)
-
-    return results
+    rendered = render_template(template_body, order, store_name, lang)
+    return await _send_event(order, config, rendered, "order.created", lang)
 
 
 async def process_order_updated(order: dict, event_data: dict | None = None, store_name: str = "") -> list[dict]:
@@ -221,13 +259,8 @@ async def process_order_updated(order: dict, event_data: dict | None = None, sto
             template_body = await _get_template("order.payment_updated", lang)
             if template_body:
                 order["payment_status"] = new_payment
-                rendered = render_template(template_body, order, store_name)
-                customer_phone = order.get("customer_phone", "")
-                if customer_phone:
-                    result = await send_notification(
-                        customer_phone, rendered, "order.payment_updated", f"order.payment_updated_{lang}"
-                    )
-                    results.append(result)
+                rendered = render_template(template_body, order, store_name, lang, new_payment)
+                results += await _send_event(order, config, rendered, "order.payment_updated", lang)
 
     # Fulfillment status changed
     if new_fulfillment and new_fulfillment != old_fulfillment:
@@ -239,12 +272,7 @@ async def process_order_updated(order: dict, event_data: dict | None = None, sto
                 template_body = await _get_template("order.fulfillment_updated", lang)
                 if template_body:
                     order["fulfillment_status"] = new_fulfillment
-                    rendered = render_template(template_body, order, store_name)
-                    customer_phone = order.get("customer_phone", "")
-                    if customer_phone:
-                        result = await send_notification(
-                            customer_phone, rendered, "order.fulfillment_updated", f"order.fulfillment_updated_{lang}"
-                        )
-                        results.append(result)
+                    rendered = render_template(template_body, order, store_name, lang, new_fulfillment)
+                    results += await _send_event(order, config, rendered, "order.fulfillment_updated", lang)
 
     return results
