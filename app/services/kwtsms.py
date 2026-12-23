@@ -109,6 +109,15 @@ class KwtSMSClient:
             raise KwtSMSError("Request timed out", code="TIMEOUT", unknown=True)
         except httpx.HTTPStatusError as e:
             status = e.response.status_code
+            # kwtSMS sends its ERRxxx codes with a 4xx status and a JSON body
+            try:
+                body = e.response.json()
+            except ValueError:
+                body = None
+            if (400 <= status < 500 and isinstance(body, dict) and body.get("result") == "ERROR"
+                    and str(body.get("code", "")).startswith("ERR")):
+                await logger.error(f"kwtSMS refused: /{endpoint}/ code={body['code']}")
+                raise KwtSMSError(str(body.get("description") or body["code"]), code=body["code"])
             await logger.error(f"kwtSMS HTTP error: /{endpoint}/ status={status}")
             # a 4xx is a refusal; 408 and anything else leaves the outcome open
             refused = 400 <= status < 500 and status != 408
