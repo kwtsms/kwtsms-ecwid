@@ -1,3 +1,4 @@
+/* every colour literal below is now var(--kwtsms-*, old light literal) so a host or user theme can override it. Ecwid Control Panel exposes no dark theme (docs.ecwid.com native app docs), so this iframe stays light by default; brand #FFA200 kept literal. Why: light/dark tokens recipe. */
 /* kwtSMS for Ecwid - Custom Styles */
 /* Color palette: primary #FFA200, accent #79CCF2, text #434345 */
 
@@ -54,7 +55,7 @@ body {
   justify-content: space-between;
   padding: 12px 20px;
   border-bottom: 1px solid var(--color-border);
-  background: #fff;
+  background: var(--kwtsms-surface, #fff);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -89,7 +90,7 @@ body {
 .lang-btn.active, .lang-btn:hover {
   background: var(--color-primary);
   border-color: var(--color-primary);
-  color: #fff;
+  color: var(--kwtsms-on-accent, #fff);
 }
 
 /* Tabs */
@@ -130,7 +131,7 @@ body {
 
 /* Named area (Ecwid-like card) */
 .named-area {
-  background: #fff;
+  background: var(--kwtsms-surface, #fff);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   margin-bottom: 16px;
@@ -229,7 +230,7 @@ body {
 .toggle-slider {
   width: 44px;
   height: 24px;
-  background: #ccc;
+  background: var(--kwtsms-track, #ccc);
   border-radius: 12px;
   display: inline-block;
   transition: var(--transition);
@@ -243,7 +244,7 @@ body {
   inset-inline-start: 2px;
   width: 20px;
   height: 20px;
-  background: #fff;
+  background: var(--kwtsms-surface, #fff);
   border-radius: 50%;
   transition: var(--transition);
 }
@@ -280,7 +281,7 @@ body {
 
 .btn-primary {
   background: var(--color-primary);
-  color: #fff;
+  color: var(--kwtsms-on-accent, #fff);
 }
 .btn-primary:hover { background: var(--color-primary-hover); }
 
@@ -288,11 +289,11 @@ body {
   background: var(--color-border);
   color: var(--color-text);
 }
-.btn-secondary:hover { background: #ccc; }
+.btn-secondary:hover { background: var(--kwtsms-track, #ccc); }
 
 .btn-danger {
   background: var(--color-error);
-  color: #fff;
+  color: var(--kwtsms-on-accent, #fff);
 }
 .btn-danger:hover { opacity: 0.85; }
 
@@ -318,9 +319,9 @@ body {
   font-size: 0.9rem;
 }
 .status-banner.success {
-  background: #e8f5e9;
-  border: 1px solid #a5d6a7;
-  color: #2e7d32;
+  background: var(--kwtsms-ok-soft, #e8f5e9);
+  border: 1px solid var(--kwtsms-ok-border, #a5d6a7);
+  color: var(--kwtsms-ok-text, #2e7d32);
 }
 
 /* Alert */
@@ -331,14 +332,14 @@ body {
   margin-top: 8px;
 }
 .alert-error {
-  background: #ffebee;
-  border: 1px solid #ef9a9a;
-  color: #c62828;
+  background: var(--kwtsms-danger-soft, #ffebee);
+  border: 1px solid var(--kwtsms-danger-border, #ef9a9a);
+  color: var(--kwtsms-danger-text, #c62828);
 }
 .alert-success {
-  background: #e8f5e9;
-  border: 1px solid #a5d6a7;
-  color: #2e7d32;
+  background: var(--kwtsms-ok-soft, #e8f5e9);
+  border: 1px solid var(--kwtsms-ok-border, #a5d6a7);
+  color: var(--kwtsms-ok-text, #2e7d32);
 }
 
 /* Template editor */
@@ -390,8 +391,8 @@ body {
 
 .placeholder-tag {
   padding: 4px 10px;
-  background: #fff8e1;
-  border: 1px solid #ffe082;
+  background: var(--kwtsms-warn-soft, #fff8e1);
+  border: 1px solid var(--kwtsms-warn-border, #ffe082);
   border-radius: var(--radius);
   font-size: 0.8rem;
   font-family: monospace;
@@ -401,14 +402,14 @@ body {
 .placeholder-tag:hover {
   background: var(--color-primary);
   border-color: var(--color-primary);
-  color: #fff;
+  color: var(--kwtsms-on-accent, #fff);
 }
 
 /* Template preview */
 .template-preview {
   margin-top: 14px;
   padding: 12px;
-  background: #f5f5f5;
+  background: var(--kwtsms-surface-alt, #f5f5f5);
   border-radius: var(--radius);
   border: 1px solid var(--color-border);
 }
@@ -499,11 +500,11 @@ body {
 
 .logs-table td {
   padding: 8px 10px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--kwtsms-divider, #f0f0f0);
   vertical-align: top;
 }
 
-.logs-table tr:hover td { background: #fafafa; }
+.logs-table tr:hover td { background: var(--kwtsms-surface-faint, #fafafa); }
 
 /* Status badges */
 .badge {
@@ -513,10 +514,10 @@ body {
   font-size: 0.75rem;
   font-weight: 600;
 }
-.badge-sent { background: #e8f5e9; color: #2e7d32; }
-.badge-test { background: #e3f2fd; color: #1565c0; }
-.badge-failed { background: #ffebee; color: #c62828; }
-.badge-pending { background: #fff8e1; color: #e65100; }
+.badge-sent { background: var(--kwtsms-ok-soft, #e8f5e9); color: var(--kwtsms-ok-text, #2e7d32); }
+.badge-test { background: var(--kwtsms-info-soft, #e3f2fd); color: var(--kwtsms-info-text, #1565c0); }
+.badge-failed { background: var(--kwtsms-danger-soft, #ffebee); color: var(--kwtsms-danger-text, #c62828); }
+.badge-pending { background: var(--kwtsms-warn-soft, #fff8e1); color: var(--kwtsms-warn-text, #e65100); }
 
 .empty-state {
   text-align: center;
@@ -538,7 +539,7 @@ body {
   display: flex;
   justify-content: space-between;
   padding: 4px 0;
-  border-bottom: 1px solid #f5f5f5;
+  border-bottom: 1px solid var(--kwtsms-divider-soft, #f5f5f5);
 }
 
 /* Help */
@@ -555,12 +556,12 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #fafafa;
+  background: var(--kwtsms-surface-faint, #fafafa);
   font-weight: 500;
   font-size: 0.9rem;
   user-select: none;
 }
-.accordion-header:hover { background: #f0f0f0; }
+.accordion-header:hover { background: var(--kwtsms-hover, #f0f0f0); }
 
 .accordion-body {
   display: none;
@@ -584,7 +585,7 @@ body {
   border: 1px solid var(--color-border);
   text-align: start;
 }
-.help-table th { background: #fafafa; font-weight: 600; }
+.help-table th { background: var(--kwtsms-surface-faint, #fafafa); font-weight: 600; }
 
 .troubleshoot-list dt { font-weight: 600; margin-top: 10px; }
 .troubleshoot-list dd { margin-inline-start: 16px; color: var(--color-muted); font-size: 0.85rem; }
@@ -624,8 +625,8 @@ body {
   from { transform: translateX(100%); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
-.toast-success { background: #4caf50; color: #fff; }
-.toast-error { background: #f44336; color: #fff; }
+.toast-success { background: #4caf50; color: var(--kwtsms-on-accent, #fff); } /* same in both modes */
+.toast-error { background: #f44336; color: var(--kwtsms-on-accent, #fff); }
 
 /* RTL support */
 [dir="rtl"] .app-header { flex-direction: row; }

@@ -5,7 +5,7 @@ import time
 
 import httpx
 
-from app import __version__  # 2026-11-05 15:00 +03: version for the User-Agent, #939
+from app import __version__  # version for the User-Agent
 from app.config import (
     KWTSMS_BATCH_DELAY,
     KWTSMS_BATCH_SIZE,
@@ -20,8 +20,8 @@ from app.utils.phone import mask_phone, normalize_phone, verify_local
 
 logger = get_logger("kwtsms")
 
-# 2026-11-05 15:00 +03: sent on every API call so kwtSMS can count accounts per integration
-# (name and version only, no personal data), #939
+# sent on every API call so kwtSMS can count accounts per integration
+# (name and version only, no personal data)
 USER_AGENT = f"kwtsms-ecwid/{__version__}"
 
 # Module-level per-phone rate limit tracker shared across all client instances
@@ -51,7 +51,7 @@ class KwtSMSClient:
         self._client = httpx.AsyncClient(
             base_url=settings.kwtsms_api_base_url,
             timeout=30.0,
-            # 2026-11-05 15:00 +03: User-Agent identifies the integration, #939
+            # User-Agent identifies the integration
             headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": USER_AGENT},
         )
         self._last_request_time: float = 0.0
@@ -62,7 +62,7 @@ class KwtSMSClient:
     async def _request(self, endpoint: str, payload: dict) -> dict:
         """Send a POST request to the kwtSMS API with rate limiting."""
         # Client-side pacing: max 2 requests/second, well under the API limit of 10/second.
-        # 2026-10-13 13:15 +03: comment corrected, the API limit is 10 req/s (was described as 2).
+        # comment corrected, the API limit is 10 req/s (was described as 2).
         now = time.monotonic()
         elapsed = now - self._last_request_time
         if elapsed < KWTSMS_RATE_LIMIT_SECONDS:
@@ -102,10 +102,11 @@ class KwtSMSClient:
             data = await self._request("balance", {})
             # API returns "available" for current balance (not "balance")
             if data.get("result") == "OK" and "available" in data:
-                return {"success": True, "balance": int(data["available"])}
+                # float() not int() so decimal credits are kept
+                return {"success": True, "balance": float(data["available"])}
             # Fallback: some accounts may use a different key
             if "available" in data:
-                return {"success": True, "balance": int(data["available"])}
+                return {"success": True, "balance": float(data["available"])}
             return {"success": False, "message": "Unexpected response format"}
         except KwtSMSError as e:
             # Map authentication failures to a generic message to prevent enumeration
@@ -113,14 +114,15 @@ class KwtSMSClient:
                 return {"success": False, "message": "Invalid credentials. Please check your username and password."}
             return {"success": False, "message": "Unable to connect to gateway. Please try again."}
 
-    async def get_balance(self) -> int:
+    async def get_balance(self) -> float:
         """Fetch current SMS credit balance.
 
         API returns: {"result":"OK","available":150,"purchased":1000}
         """
         data = await self._request("balance", {})
         # API uses "available" for current usable balance
-        balance = int(data.get("available", data.get("balance", 0)))
+        # float() not int() so decimal credits are kept
+        balance = float(data.get("available", data.get("balance", 0)))
         await set_sync_data("balance", balance)
         return balance
 
@@ -227,8 +229,9 @@ class KwtSMSClient:
         result = {
             "success": True,
             "msg_id": data.get("msg-id", data.get("msg_id", "")),
-            "points_charged": int(data.get("points-charged", data.get("points_charged", 0))),
-            "balance_after": int(data.get("balance-after", data.get("balance_after", 0))),
+            # float() not int() so decimal credits are kept
+            "points_charged": float(data.get("points-charged", data.get("points_charged", 0))),
+            "balance_after": float(data.get("balance-after", data.get("balance_after", 0))),
             "phone": normalized,
             "test": test,
         }

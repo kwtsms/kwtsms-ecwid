@@ -334,7 +334,8 @@ var Gateway = (function () {
       .then(function (res) {
         clearEl(resultEl);
         var msg = res.success ? 'Sent successfully (test mode)' : 'Failed: ' + res.message;
-        var span = el('span', { style: 'color:' + (res.success ? 'green' : 'red') }, msg);
+        // token colours instead of named colours (follows theme override)
+        var span = el('span', { style: 'color:' + (res.success ? 'var(--kwtsms-ok-text, #2e7d32)' : 'var(--kwtsms-danger-text, #c62828)') }, msg);
         resultEl.appendChild(span);
       });
   }
