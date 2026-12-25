@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Integration name and version sent with requests.
 
 ### Changed
+- Arabic: test mode, Sender ID and queue use the same words as the kwtSMS account.
 - Test mode hint updated (English and Arabic).
 
 ## [1.0.0] - 2026-03-18
