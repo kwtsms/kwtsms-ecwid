@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - UI colours now use --kwtsms-* theme tokens (light values unchanged); the privacy policy page follows the OS dark setting.
+- Arabic: test mode, Sender ID and queue use the same words as the kwtSMS account.
 - Test mode hint updated (English and Arabic).
 
 ## [1.0.0] - 2026-03-18
