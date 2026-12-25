@@ -46,8 +46,9 @@ async def init_db() -> None:
                 status TEXT NOT NULL DEFAULT 'pending',
                 api_response TEXT,
                 msg_id TEXT,
-                points_charged INTEGER DEFAULT 0,
-                balance_after INTEGER DEFAULT 0
+                -- REAL so decimal credits are kept (existing installs keep INTEGER affinity, SQLite still stores a float there)
+                points_charged REAL DEFAULT 0,
+                balance_after REAL DEFAULT 0
             )
         """)
 
@@ -79,6 +80,21 @@ async def init_db() -> None:
                 module TEXT NOT NULL,
                 message TEXT NOT NULL,
                 details TEXT
+            )
+        """)
+
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS payload_seen (
+                digest TEXT PRIMARY KEY,
+                first_seen INTEGER NOT NULL
+            )
+        """)
+
+        # Webhook events already taken, so a repeat from Ecwid never sends twice, also after a restart
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS webhook_events (
+                event_id TEXT PRIMARY KEY,
+                seen_at DATETIME DEFAULT (datetime('now'))
             )
         """)
 

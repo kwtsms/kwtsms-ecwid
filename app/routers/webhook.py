@@ -1,12 +1,14 @@
 """Ecwid webhook event handler."""
 
 import asyncio
+import json
+import time
 from typing import Callable
 
 from fastapi import APIRouter, Request, Response
 
 from app.config import get_settings
-from app.database import execute_query, fetch_one, get_setting
+from app.database import execute_query, get_db, get_setting
 from app.models import EcwidWebhookPayload
 from app.services.ecwid import EcwidClient, verify_webhook_signature
 from app.services.sms import process_order_created, process_order_updated
@@ -15,9 +17,18 @@ from app.utils.logger import get_logger
 router = APIRouter()
 logger = get_logger("webhook")
 
-# Track processed event IDs to deduplicate
-_processed_events: set[str] = set()
-_MAX_PROCESSED_CACHE = 1000
+# How long a taken event id is remembered. Ecwid repeats an event for 24 hours.
+_EVENT_MEMORY = "-30 days"
+_MAX_EVENT_AGE = 48 * 3600
+
+
+async def _claim_event(event_id: str) -> bool:
+    """True only for the first delivery of an event id."""
+    async with get_db() as db:
+        await db.execute("DELETE FROM webhook_events WHERE seen_at < datetime('now', ?)", (_EVENT_MEMORY,))
+        cursor = await db.execute("INSERT OR IGNORE INTO webhook_events (event_id) VALUES (?)", (event_id,))
+        await db.commit()
+        return cursor.rowcount == 1
 
 
 def _task_done_callback(task: asyncio.Task) -> None:
@@ -102,33 +113,39 @@ async def handle_ecwid_webhook(request: Request) -> Response:
     signature = request.headers.get("X-Ecwid-Webhook-Signature", "")
     if not settings.ecwid_client_secret:
         await logger.warning("Webhook rejected: ECWID_CLIENT_SECRET not configured")
-        return Response(status_code=401, content='{"error": "Server misconfiguration"}')
-    if not verify_webhook_signature(body, signature, settings.ecwid_client_secret):
+        return Response(status_code=401, content='{"error": "Invalid signature"}')
+
+    # The signed values are inside the body, so read them before anything else is trusted
+    try:
+        data = json.loads(body)
+        signed = (data["eventCreated"], data["eventId"])
+    except (ValueError, KeyError, TypeError):
+        signed = None
+    if signed is None or not verify_webhook_signature(*signed, signature, settings.ecwid_client_secret):
         await logger.warning("Invalid webhook signature")
         return Response(status_code=401, content='{"error": "Invalid signature"}')
 
     # Parse payload
     try:
-        import json
-
-        data = json.loads(body)
         payload = EcwidWebhookPayload(**data)
-    except Exception as e:
-        await logger.error(f"Failed to parse webhook payload: {e}")
+    except Exception:
+        await logger.error("Failed to parse webhook payload")
         return Response(status_code=400, content='{"error": "Invalid payload"}')
 
-    # Deduplicate
-    if payload.eventId in _processed_events:
+    # One store per installation: acknowledge and drop events of any other store
+    if str(payload.storeId) != settings.ecwid_store_id.strip():
+        await logger.warning(f"Webhook ignored: store {payload.storeId} is not the configured store")
+        return Response(status_code=200, content='{"status": "ignored"}')
+
+    # Event ids are forgotten after 30 days, so an old signed event must not come back. Ecwid retries for 24 hours.
+    if payload.eventCreated < time.time() - _MAX_EVENT_AGE:
+        await logger.warning(f"Webhook ignored: event {payload.eventId} is older than 48 hours")
+        return Response(status_code=200, content='{"status": "ignored"}')
+
+    # Deduplicate. The claim is one atomic insert, so parallel deliveries cannot both pass.
+    if not await _claim_event(payload.eventId):
         await logger.info(f"Duplicate event {payload.eventId}, skipping")
         return Response(status_code=200, content='{"status": "ok"}')
-
-    # Track event
-    _processed_events.add(payload.eventId)
-    if len(_processed_events) > _MAX_PROCESSED_CACHE:
-        # Remove oldest entries (approximate, sets are unordered)
-        to_remove = list(_processed_events)[:_MAX_PROCESSED_CACHE // 2]
-        for e in to_remove:
-            _processed_events.discard(e)
 
     await logger.info(
         f"Received webhook: {payload.eventType} entity={payload.entityId} store={payload.storeId}"

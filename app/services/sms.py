@@ -1,10 +1,11 @@
 """SMS processing orchestration: template rendering, normalization, sending."""
 
 import json
+import re
 
-from app.database import fetch_one, get_setting, set_setting
+from app.database import fetch_one, get_db, get_setting
 from app.services.encryption import decrypt
-from app.services.kwtsms import KwtSMSClient
+from app.services.kwtsms import NO_ANSWER, KwtSMSClient
 from app.utils.logger import get_logger
 
 logger = get_logger("sms")
@@ -48,6 +49,12 @@ async def _get_template(event_type: str, lang: str) -> str | None:
     return row["body"] if row else None
 
 
+def clean_name(name) -> str:
+    """Buyers type their own name: keep links and markup out of an SMS sent under the store's Sender ID."""
+    name = re.sub(r"[<>/\\:.\x00-\x1f\x7f]+", " ", str(name or ""))
+    return " ".join(name.split())[:30].strip()
+
+
 def render_template(template_body: str, order: dict, store_name: str = "") -> str:
     """Replace placeholders in a template with order data.
 
@@ -56,7 +63,7 @@ def render_template(template_body: str, order: dict, store_name: str = "") -> st
     """
     placeholders = {
         "{order_id}": str(order.get("order_number", order.get("orderNumber", ""))),
-        "{customer_name}": order.get("customer_name", order.get("shippingPerson", {}).get("name", "Customer")),
+        "{customer_name}": clean_name(order.get("customer_name", order.get("shippingPerson", {}).get("name", "Customer"))),
         "{total}": str(order.get("total", "")),
         "{currency}": order.get("currency", ""),
         "{status}": order.get("payment_status", order.get("fulfillment_status", "")),
@@ -72,30 +79,70 @@ def render_template(template_body: str, order: dict, store_name: str = "") -> st
     return result
 
 
-async def _log_sms(event_type: str, recipient: str, message: str, template_key: str, result: dict) -> None:
-    """Write an entry to the sms_log table."""
-    from app.database import execute_query
+def _no_answer() -> dict:
+    return {"success": False, "unknown": True, "error": NO_ANSWER, "error_code": "no_answer"}
 
-    status = "sent" if result.get("success") else "failed"
-    if result.get("test"):
-        status = "test"
 
-    await execute_query(
-        "INSERT INTO sms_log (event_type, recipient, message, template_key, status, "
-        "api_response, msg_id, points_charged, balance_after) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            event_type,
-            recipient,
-            message,
-            template_key,
-            status,
-            json.dumps(result),
-            result.get("msg_id", ""),
-            result.get("points_charged", 0),
-            result.get("balance_after", 0),
-        ),
-    )
+async def _open_log(event_type: str, recipient: str, message: str, template_key: str) -> int:
+    """Insert the sms_log row before sending, as 'unknown': a crash or restart mid-send still leaves a trace."""
+    async with get_db() as db:
+        cursor = await db.execute(
+            "INSERT INTO sms_log (event_type, recipient, message, template_key, status, api_response) "
+            "VALUES (?, ?, ?, ?, 'unknown', ?)",
+            (event_type, recipient, message, template_key, json.dumps(_no_answer())),
+        )
+        await db.commit()
+        return cursor.lastrowid
+
+
+async def _close_log(log_id: int, result: dict) -> None:
+    """Write the outcome of a send into its sms_log row."""
+    if result.get("unknown"):
+        status = "unknown"
+    elif not result.get("success"):
+        status = "failed"
+    else:
+        status = "test" if result.get("test") else "sent"
+
+    async with get_db() as db:
+        await db.execute(
+            "UPDATE sms_log SET status = ?, api_response = ?, msg_id = ?, points_charged = ?, balance_after = ? "
+            "WHERE id = ?",
+            (
+                status,
+                # no full number in the stored answer: the log API masks the recipient column
+                json.dumps({k: v for k, v in result.items() if k != "phone"}),
+                result.get("msg_id", ""),
+                result.get("points_charged", 0),
+                result.get("balance_after", 0),
+                log_id,
+            ),
+        )
+        await db.commit()
+
+
+async def send_logged(
+    client: KwtSMSClient,
+    phone: str,
+    message: str,
+    sender_id: str,
+    test: bool,
+    event_type: str,
+    template_key: str,
+) -> dict:
+    """The only way a message is sent: one log row, one call to client.send, never a repeat."""
+    log_id = await _open_log(event_type, phone, message, template_key)
+    try:
+        result = await client.send(phone, message, sender_id, test=test)
+    except Exception as e:
+        result = _no_answer()
+        await logger.error(f"Send failed: {type(e).__name__}")
+    try:
+        await _close_log(log_id, result)
+    except Exception as e:
+        # the row stays 'unknown'; the caller still gets the real outcome
+        await logger.error(f"Could not update the SMS log: {type(e).__name__}")
+    return result
 
 
 async def send_notification(phone: str, message: str, event_type: str, template_key: str) -> dict:
@@ -113,14 +160,7 @@ async def send_notification(phone: str, message: str, event_type: str, template_
     test_mode = (await get_setting("test_mode") or "1") == "1"
 
     try:
-        result = await client.send(phone, message, sender_id, test=test_mode)
-        await _log_sms(event_type, phone, message, template_key, result)
-        return result
-    except Exception as e:
-        await logger.error(f"Send failed: {e}")
-        error_result = {"success": False, "error": str(e)}
-        await _log_sms(event_type, phone, message, template_key, error_result)
-        return error_result
+        return await send_logged(client, phone, message, sender_id, test_mode, event_type, template_key)
     finally:
         await client.close()
 

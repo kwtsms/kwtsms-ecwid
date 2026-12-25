@@ -48,20 +48,20 @@ def decrypt_payload(encrypted_payload: str, client_secret: str) -> dict:
         raise ValueError(f"Failed to decrypt Ecwid payload: {e}")
 
 
-def verify_webhook_signature(body: bytes, signature: str, client_secret: str) -> bool:
-    """Verify Ecwid webhook HMAC-SHA256 signature.
+def verify_webhook_signature(event_created, event_id, signature: str, client_secret: str) -> bool:
+    """Verify the X-Ecwid-Webhook-Signature header.
 
-    Computes HMAC-SHA256 of the raw body using client_secret, then
-    base64-encodes the digest and compares with the provided signature.
+    Ecwid signs "<eventCreated>.<eventId>" (not the whole body) with
+    HMAC-SHA256 and the client secret, then base64-encodes the digest.
     """
-    if not signature:
+    if not signature or not client_secret:
         return False
 
     expected = base64.b64encode(
-        hmac.new(client_secret.encode("utf-8"), body, hashlib.sha256).digest()
-    ).decode("utf-8")
+        hmac.new(client_secret.encode("utf-8"), f"{event_created}.{event_id}".encode("utf-8"), hashlib.sha256).digest()
+    )
 
-    return hmac.compare_digest(expected, signature)
+    return hmac.compare_digest(expected, signature.encode("utf-8"))
 
 
 class EcwidClient:

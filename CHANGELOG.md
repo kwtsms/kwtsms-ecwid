@@ -7,10 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Bug fixes.
+
+## [1.0.1] - 2026-12-20
+
+### Fixed
+- Decimal credit values (for example 1.5 credits per SMS) are now kept in the balance and SMS log instead of being cut to whole numbers. No upgrade step needed.
+- Complete Arabic translation and better layout on phones.
+- Unanswered sends are logged as "No answer" and not repeated.
+- Bug fixes.
+
 ### Added
 - Integration name and version sent with requests.
+- The settings page now requires opening from the Ecwid admin. Set `ECWID_STORE_ID` in `.env` when upgrading.
 
 ### Changed
+- Customer names in an SMS are limited to 30 characters and lose link and markup characters.
+- UI colours now use --kwtsms-* theme tokens (light values unchanged); the privacy policy page follows the OS dark setting.
 - Arabic: test mode, Sender ID and queue use the same words as the kwtSMS account.
 - Test mode hint updated (English and Arabic).
 

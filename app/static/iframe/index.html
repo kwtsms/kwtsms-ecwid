@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="ecwid-app-id" content="">
   <title>kwtSMS for Ecwid</title>
   <link rel="stylesheet" href="https://djqizrxa6f10j.cloudfront.net/ecwid-sdk/css/1.3.21/ecwid-app-ui.css">
   <link rel="stylesheet" href="/static/iframe/css/app.css?v=1.0.1">
@@ -14,16 +15,22 @@
     <p data-i18n="common.loading">Loading...</p>
   </div>
 
+  <!-- Shown when there is no valid session; both languages, the admin's language is unknown here -->
+  <div id="app-locked" class="app-locked" role="alert" style="display:none">
+    <p lang="en" dir="ltr">Your session has ended or could not be verified. Open the app again from your Ecwid admin.</p>
+    <p lang="ar" dir="rtl">انتهت الجلسة أو تعذر التحقق منها. افتح التطبيق مرة أخرى من لوحة تحكم Ecwid.</p>
+  </div>
+
   <div id="app-root" style="display:none">
 
     <!-- Header -->
     <div class="app-header">
       <div class="app-title">
-        <span class="app-logo">&#128241;</span>
+        <img class="app-logo" src="/static/iframe/img/kwtsms.png" alt="kwtSMS" width="32" height="32">
         <span data-i18n="app.title">kwtSMS for Ecwid</span>
       </div>
       <div class="lang-switcher">
-        <button class="lang-btn" id="btn-lang-en" onclick="App.switchLang('en')">EN</button>
+        <button class="lang-btn active" id="btn-lang-en" onclick="App.switchLang('en')">EN</button>
         <button class="lang-btn" id="btn-lang-ar" onclick="App.switchLang('ar')">AR</button>
       </div>
     </div>
@@ -70,20 +77,20 @@
               <input type="checkbox" id="test_mode" checked>
               <span class="toggle-slider"></span>
             </label>
-            <!-- 2026-10-22 15:36 +03: test mode hint corrected. Test messages hold credits until deleted from the Sending Queue. -->
+            <!-- test mode hint corrected. Test messages hold credits until deleted from the Sending Queue. -->
             <div class="field-hint" data-i18n="general.test_mode_desc">When enabled, messages are queued but not delivered. Credits are held until you delete them from the Sending Queue.</div>
           </div>
           <div class="fieldset-row">
             <label class="field-label" data-i18n="general.language">Default Language</label>
             <select class="field-select" id="default_language">
-              <option value="en">English</option>
-              <option value="ar">Arabic</option>
+              <option value="en" data-i18n="lang.en">English</option>
+              <option value="ar" data-i18n="lang.ar">Arabic</option>
             </select>
           </div>
           <div class="fieldset-row">
             <label class="field-label" data-i18n="general.admin_phones">Admin Phone Numbers</label>
-            <!-- 2026-11-05 11:09 +03: placeholders use 965XXXXXXXX, the old sample mobile numbers belong to real people, int-testnumber -->
-            <input type="text" class="field-input" id="admin_phones" placeholder="965XXXXXXXX, 965XXXXXXXX">
+            <!-- placeholders use 965XXXXXXXX, the old sample mobile numbers belong to real people -->
+            <input type="text" class="field-input" id="admin_phones" dir="ltr" placeholder="965XXXXXXXX, 965XXXXXXXX">
             <div class="field-hint" data-i18n="general.admin_phones_hint">Comma-separated. Receive SMS on new orders.</div>
           </div>
           <div class="form-actions">
@@ -97,11 +104,11 @@
     <div class="tab-content" id="tab-gateway">
       <div class="named-area">
         <div class="named-area__header">
-          <div class="named-area__title" data-i18n="tab.gateway">Gateway Settings</div>
+          <div class="named-area__title" data-i18n="gateway.settings">Gateway Settings</div>
         </div>
         <div class="named-area__body">
           <div id="gateway-connected" style="display:none" class="status-banner success">
-            <span>Connected</span>
+            <span data-i18n="gateway.connected">Connected</span>
             <span id="gateway-balance-display"></span>
             <button class="btn btn-sm btn-danger" onclick="Gateway.disconnect()" data-i18n="gateway.disconnect">Disconnect</button>
           </div>
@@ -109,11 +116,11 @@
           <div id="gateway-form">
             <div class="fieldset-row">
               <label class="field-label" data-i18n="gateway.username">API Username</label>
-              <input type="text" class="field-input" id="kwtsms_username" autocomplete="off">
+              <input type="text" class="field-input" id="kwtsms_username" dir="ltr" autocomplete="off">
             </div>
             <div class="fieldset-row">
               <label class="field-label" data-i18n="gateway.password">API Password</label>
-              <input type="password" class="field-input" id="kwtsms_password" autocomplete="new-password">
+              <input type="password" class="field-input" id="kwtsms_password" dir="ltr" autocomplete="new-password">
             </div>
             <div class="form-actions">
               <button class="btn btn-primary" id="btn-login" onclick="Gateway.login()">
@@ -126,33 +133,33 @@
           <div class="fieldset-row">
             <label class="field-label" data-i18n="gateway.senderid">Sender ID</label>
             <select class="field-select" id="kwtsms_sender_id">
-              <option value="">-- Select Sender ID --</option>
+              <option value="" data-i18n="gateway.select_senderid">-- Select Sender ID --</option>
             </select>
-            <button class="btn btn-sm" onclick="Settings.saveSenderID()" data-i18n="common.save">Save</button>
+            <button class="btn btn-sm btn-secondary btn-inline" onclick="Settings.saveSenderID()" data-i18n="common.save">Save</button>
           </div>
 
           <div class="fieldset-row">
             <label class="field-label" data-i18n="gateway.balance">Current Balance</label>
             <span class="field-value" id="balance-display">--</span>
-            <button class="btn btn-sm" onclick="Gateway.refreshBalance()">Refresh</button>
+            <button class="btn btn-sm btn-secondary btn-inline" onclick="Gateway.refreshBalance()" data-i18n="gateway.refresh">Refresh</button>
           </div>
 
           <div class="named-area__section">
             <div class="section-title" data-i18n="gateway.coverage">Coverage</div>
-            <div id="coverage-list" class="coverage-list">Loading...</div>
+            <div id="coverage-list" class="coverage-list" data-i18n="common.loading">Loading...</div>
           </div>
 
           <div class="named-area__section">
             <div class="section-title" data-i18n="gateway.test_sms">Send Test SMS</div>
             <div class="fieldset-row">
-              <label class="field-label">Phone</label>
-              <input type="text" class="field-input" id="test_sms_phone" placeholder="965XXXXXXXX">
+              <label class="field-label" data-i18n="gateway.phone">Phone</label>
+              <input type="text" class="field-input" id="test_sms_phone" dir="ltr" placeholder="965XXXXXXXX">
             </div>
             <div class="fieldset-row">
-              <label class="field-label">Message</label>
-              <input type="text" class="field-input" id="test_sms_message" value="Test SMS from kwtSMS for Ecwid">
+              <label class="field-label" data-i18n="gateway.message">Message</label>
+              <input type="text" class="field-input" id="test_sms_message" dir="auto" value="Test SMS from kwtSMS for Ecwid">
             </div>
-            <button class="btn btn-secondary" onclick="Gateway.testSMS()">Send Test</button>
+            <button class="btn btn-secondary" id="btn-test-sms" onclick="Gateway.testSMS()" data-i18n="gateway.send_test">Send Test</button>
             <div id="test-sms-result" style="margin-top:8px"></div>
           </div>
         </div>
@@ -163,14 +170,14 @@
     <div class="tab-content" id="tab-templates">
       <div class="named-area">
         <div class="named-area__header">
-          <div class="named-area__title" data-i18n="tab.templates">SMS Templates</div>
+          <div class="named-area__title" data-i18n="templates.title">SMS Templates</div>
         </div>
         <div class="named-area__body">
           <div class="template-controls">
             <select class="field-select" id="template-event-type" onchange="Templates.load()">
-              <option value="order.created">New Order</option>
-              <option value="order.payment_updated">Payment Update</option>
-              <option value="order.fulfillment_updated">Fulfillment Update</option>
+              <option value="order.created" data-i18n="integrations.order_created">New Order</option>
+              <option value="order.payment_updated" data-i18n="integrations.payment_updated">Payment Update</option>
+              <option value="order.fulfillment_updated" data-i18n="integrations.fulfillment_updated">Fulfillment Update</option>
             </select>
             <div class="lang-toggle">
               <button class="lang-btn active" id="tmpl-lang-en" onclick="Templates.switchLang('en')">EN</button>
@@ -180,8 +187,8 @@
 
           <div class="template-editor">
             <label class="field-label" data-i18n="templates.body">Message Body</label>
-            <textarea id="template-body" class="template-textarea" oninput="Templates.updateCounter()" rows="5"></textarea>
-            <div class="char-counter" id="char-counter">0/160 characters (1 page)</div>
+            <textarea id="template-body" dir="ltr" class="template-textarea" oninput="Templates.updateCounter()" rows="5"></textarea>
+            <div class="char-counter" id="char-counter"></div>
           </div>
 
           <div class="placeholder-panel">
@@ -200,7 +207,7 @@
 
           <div class="template-preview" id="template-preview" style="display:none">
             <div class="section-title" data-i18n="templates.preview">Preview</div>
-            <div class="preview-text" id="preview-text"></div>
+            <div class="preview-text" id="preview-text" dir="ltr"></div>
           </div>
 
           <div class="form-actions">
@@ -232,23 +239,24 @@
     <div class="tab-content" id="tab-logs">
       <div class="named-area">
         <div class="named-area__header">
-          <div class="named-area__title" data-i18n="tab.logs">SMS Logs</div>
+          <div class="named-area__title" data-i18n="logs.title">SMS Logs</div>
         </div>
         <div class="named-area__body">
           <div class="logs-stats" id="logs-stats"></div>
 
           <div class="logs-filters">
             <select class="field-select-sm" id="filter-status" onchange="Logs.load()">
-              <option value="">All Statuses</option>
-              <option value="sent">Sent</option>
-              <option value="test">Test</option>
-              <option value="failed">Failed</option>
+              <option value="" data-i18n="logs.all_statuses">All Statuses</option>
+              <option value="sent" data-i18n="status.sent">Sent</option>
+              <option value="test" data-i18n="status.test">Test</option>
+              <option value="failed" data-i18n="status.failed">Failed</option>
+              <option value="unknown" data-i18n="status.unknown">No answer</option>
             </select>
             <select class="field-select-sm" id="filter-event" onchange="Logs.load()">
-              <option value="">All Events</option>
-              <option value="order.created">New Order</option>
-              <option value="order.payment_updated">Payment Update</option>
-              <option value="order.fulfillment_updated">Fulfillment Update</option>
+              <option value="" data-i18n="logs.all_events">All Events</option>
+              <option value="order.created" data-i18n="integrations.order_created">New Order</option>
+              <option value="order.payment_updated" data-i18n="integrations.payment_updated">Payment Update</option>
+              <option value="order.fulfillment_updated" data-i18n="integrations.fulfillment_updated">Fulfillment Update</option>
             </select>
             <div class="logs-actions">
               <label class="toggle-label">
@@ -273,7 +281,7 @@
               <tbody id="logs-tbody"></tbody>
             </table>
             <div id="logs-empty" class="empty-state" style="display:none" data-i18n="logs.no_logs">No messages found.</div>
-            <button class="btn btn-sm" id="btn-load-more" style="display:none" onclick="Logs.loadMore()">Load More</button>
+            <button class="btn btn-sm btn-secondary" id="btn-load-more" style="display:none" onclick="Logs.loadMore()" data-i18n="logs.load_more">Load More</button>
           </div>
         </div>
       </div>
@@ -283,7 +291,7 @@
     <div class="tab-content" id="tab-help">
       <div class="named-area">
         <div class="named-area__header">
-          <div class="named-area__title" data-i18n="tab.help">Help</div>
+          <div class="named-area__title" data-i18n="help.title">Help</div>
         </div>
         <div class="named-area__body">
 
@@ -294,13 +302,13 @@
             </div>
             <div class="accordion-body" id="acc-getting-started">
               <ol class="setup-steps">
-                <li>Go to the <strong>Gateway</strong> tab and enter your kwtSMS credentials.</li>
-                <li>Click <strong>Login / Verify</strong> to connect your account.</li>
-                <li>Select your Sender ID from the dropdown and save.</li>
-                <li>Go to <strong>Templates</strong> and customize your SMS messages.</li>
-                <li>Go to <strong>Integrations</strong> and enable the events you want.</li>
-                <li>Toggle the plugin <strong>ON</strong> in the General tab.</li>
-                <li>Send a test SMS from the Gateway tab to verify delivery.</li>
+                <li data-i18n="help.step1">Go to the Gateway tab and enter your kwtSMS credentials.</li>
+                <li data-i18n="help.step2">Click Login / Verify to connect your account.</li>
+                <li data-i18n="help.step3">Select your Sender ID from the dropdown and save.</li>
+                <li data-i18n="help.step4">Go to Templates and customize your SMS messages.</li>
+                <li data-i18n="help.step5">Go to Integrations and enable the events you want.</li>
+                <li data-i18n="help.step6">Toggle the plugin ON in the General tab.</li>
+                <li data-i18n="help.step7">Send a test SMS from the Gateway tab to verify delivery.</li>
               </ol>
             </div>
           </div>
@@ -312,16 +320,16 @@
             </div>
             <div class="accordion-body" id="acc-placeholders">
               <table class="help-table">
-                <thead><tr><th>Placeholder</th><th>Description</th><th>Example</th></tr></thead>
+                <thead><tr><th data-i18n="help.col_placeholder">Placeholder</th><th data-i18n="help.col_description">Description</th><th data-i18n="help.col_example">Example</th></tr></thead>
                 <tbody>
-                  <tr><td>{order_id}</td><td>Order number</td><td>12345</td></tr>
-                  <tr><td>{customer_name}</td><td>Customer's full name</td><td>Ahmed</td></tr>
-                  <tr><td>{total}</td><td>Order total amount</td><td>25.500</td></tr>
-                  <tr><td>{currency}</td><td>Currency code</td><td>KWD</td></tr>
-                  <tr><td>{status}</td><td>Order status</td><td>PAID</td></tr>
-                  <tr><td>{tracking}</td><td>Tracking number</td><td>KW123456</td></tr>
-                  <tr><td>{store_name}</td><td>Store name</td><td>My Store</td></tr>
-                  <tr><td>{date}</td><td>Order date</td><td>2026-03-17</td></tr>
+                  <tr><td dir="ltr">{order_id}</td><td data-i18n="help.ph_order_id">Order number</td><td><bdi dir="ltr">12345</bdi></td></tr>
+                  <tr><td dir="ltr">{customer_name}</td><td data-i18n="help.ph_customer_name">Customer's full name</td><td data-i18n="help.ex_name">Ahmed</td></tr>
+                  <tr><td dir="ltr">{total}</td><td data-i18n="help.ph_total">Order total amount</td><td><bdi dir="ltr">25.500</bdi></td></tr>
+                  <tr><td dir="ltr">{currency}</td><td data-i18n="help.ph_currency">Currency code</td><td><bdi dir="ltr">KWD</bdi></td></tr>
+                  <tr><td dir="ltr">{status}</td><td data-i18n="help.ph_status">Order status</td><td><bdi dir="ltr">PAID</bdi></td></tr>
+                  <tr><td dir="ltr">{tracking}</td><td data-i18n="help.ph_tracking">Tracking number</td><td><bdi dir="ltr">KW123456</bdi></td></tr>
+                  <tr><td dir="ltr">{store_name}</td><td data-i18n="help.ph_store_name">Store name</td><td data-i18n="help.ex_store">My Store</td></tr>
+                  <tr><td dir="ltr">{date}</td><td data-i18n="help.ph_date">Order date</td><td><bdi dir="ltr">2026-03-17</bdi></td></tr>
                 </tbody>
               </table>
             </div>
@@ -334,16 +342,16 @@
             </div>
             <div class="accordion-body" id="acc-troubleshooting">
               <dl class="troubleshoot-list">
-                <dt>SMS not sending</dt>
-                <dd>Check credentials in Gateway tab. Verify plugin is enabled in General tab. Check your kwtSMS balance.</dd>
-                <dt>Test mode active</dt>
-                <dd>Disable Test Mode in General tab for live delivery. In test mode, messages are queued but not delivered.</dd>
-                <dt>Wrong phone format</dt>
-                <dd>Use international format without +: 965XXXXXXXX. The plugin auto-converts common formats.</dd>
-                <dt>Balance not updating</dt>
-                <dd>Balance syncs daily at 03:00. Click Refresh in Gateway tab for immediate update.</dd>
-                <dt>Arabic text garbled</dt>
-                <dd>Make sure you selected the Arabic (AR) template and saved it. Arabic uses Unicode encoding (70 chars/page).</dd>
+                <dt data-i18n="help.q1">SMS not sending</dt>
+                <dd data-i18n="help.a1">Check credentials in Gateway tab. Verify plugin is enabled in General tab. Check your kwtSMS balance.</dd>
+                <dt data-i18n="help.q2">Test mode active</dt>
+                <dd data-i18n="help.a2">Disable Test Mode in General tab for live delivery. In test mode, messages are queued but not delivered.</dd>
+                <dt data-i18n="help.q3">Wrong phone format</dt>
+                <dd data-i18n="help.a3">Use international format without +: 965XXXXXXXX. The plugin auto-converts common formats.</dd>
+                <dt data-i18n="help.q4">Balance not updating</dt>
+                <dd data-i18n="help.a4">Balance syncs daily at 03:00. Click Refresh in Gateway tab for immediate update.</dd>
+                <dt data-i18n="help.q5">Arabic text garbled</dt>
+                <dd data-i18n="help.a5">Make sure you selected the Arabic (AR) template and saved it. Arabic uses Unicode encoding (70 chars/page).</dd>
               </dl>
             </div>
           </div>
@@ -351,14 +359,14 @@
           <div class="help-links">
             <div class="section-title" data-i18n="help.links">Useful Links</div>
             <ul>
-              <li><a href="https://www.kwtsms.com/support.html" target="_blank" rel="noopener">kwtSMS Support</a></li>
-              <li><a href="https://www.kwtsms.com/doc/KwtSMS.com_API_Documentation_v41.pdf" target="_blank" rel="noopener">kwtSMS API Documentation</a></li>
-              <li><a href="https://developers.ecwid.com/" target="_blank" rel="noopener">Ecwid Developer Documentation</a></li>
+              <li><a href="https://www.kwtsms.com/support.html" target="_blank" rel="noopener" data-i18n="help.support">kwtSMS Support</a></li>
+              <li><a href="https://www.kwtsms.com/doc/KwtSMS.com_API_Documentation_v41.pdf" target="_blank" rel="noopener" data-i18n="help.api_docs">kwtSMS API Documentation</a></li>
+              <li><a href="https://developers.ecwid.com/" target="_blank" rel="noopener" data-i18n="help.ecwid_docs">Ecwid Developer Documentation</a></li>
             </ul>
           </div>
 
           <div class="plugin-info">
-            <span>kwtSMS for Ecwid</span> &middot; <span>Version 1.0.0</span>
+            <span data-i18n="app.title">kwtSMS for Ecwid</span> &middot; <span data-i18n="help.version">Version</span> <bdi dir="ltr">1.0.1</bdi>
           </div>
         </div>
       </div>
