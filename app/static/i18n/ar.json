@@ -18,6 +18,7 @@
   "gateway.username": "اسم المستخدم لبوابة الإرسال",
   "gateway.password": "كلمة السر لبوابة الإرسال",
   "gateway.login": "دخول / تحقق",
+  "gateway.login_refused": "رفضت kwtSMS اسم المستخدم أو كلمة السر لبوابة الإرسال. لا تُرسل أي رسالة. اضغط \"قطع الاتصال\" في صفحة البوابة، ثم سجّل الدخول مرة أخرى.",
   "gateway.connected": "متصل",
   "gateway.disconnected": "تم قطع الاتصال",
   "gateway.disconnect": "قطع الاتصال",

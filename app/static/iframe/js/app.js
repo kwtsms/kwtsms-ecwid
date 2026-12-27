@@ -305,6 +305,7 @@ var Gateway = (function () {
       .then(function () {
         Settings.showGatewayForm();
         updateBalance(undefined);
+        showRefused(false);
         populateSenderIDs([]);
         var coverageEl = document.getElementById('coverage-list');
         if (coverageEl) { clearEl(coverageEl); coverageEl.appendChild(text(i18n('gateway.coverage_not_loaded'))); }
@@ -346,13 +347,21 @@ var Gateway = (function () {
   function loadStoredBalance() {
     API.get('/api/gateway/balance/stored').then(function (res) {
       if (res.success && res.data) updateBalance(res.data.balance);
+      showRefused(!!(res.data && res.data.login_refused));
     }).catch(function () {});
+  }
+
+  function showRefused(on) {
+    document.getElementById('login-refused').style.display = on ? 'block' : 'none';
+    document.getElementById('gateway-state').style.display = on ? 'none' : '';
+    document.getElementById('gateway-connected').classList.toggle('success', !on);
   }
 
   function refreshBalance() {
     API.get('/api/gateway/balance').then(function (res) {
       if (res.balance !== undefined) updateBalance(res.balance);
       else Toast.show(i18n('common.error'), 'error');
+      loadStoredBalance();
     }).catch(function () {});
   }
 
@@ -433,7 +442,7 @@ var Gateway = (function () {
       })
       // the app itself did not answer, so whether the message left is not known
       .catch(function () { show(false, i18n('error.no_answer')); })
-      .finally(function () { btn.disabled = false; });
+      .finally(function () { btn.disabled = false; loadStoredBalance(); });
   }
 
   function showError(msg) {

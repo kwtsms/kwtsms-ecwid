@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from app.database import get_setting, get_sync_data, set_setting, set_sync_data
 from app.models import APIResponse, BalanceResponse, GatewayLoginRequest, GatewayLoginResponse, TestSMSRequest
 from app.services.encryption import decrypt, encrypt
-from app.services.kwtsms import KwtSMSClient
+from app.services.kwtsms import KwtSMSClient, login_refused
 from app.services.sms import send_logged
 from app.utils.logger import get_logger
 
@@ -19,7 +19,7 @@ async def gateway_login(body: GatewayLoginRequest) -> GatewayLoginResponse:
 
     On success, stores encrypted credentials, sender IDs, and coverage.
     """
-    client = KwtSMSClient(body.username, body.password)
+    client = KwtSMSClient(body.username, body.password, saved=False)
     try:
         result = await client.login()
 
@@ -36,6 +36,7 @@ async def gateway_login(body: GatewayLoginRequest) -> GatewayLoginResponse:
 
         balance = result.get("balance", 0)
         await set_sync_data("balance", balance)
+        await set_sync_data("login_refused", False)
 
         # Fetch sender IDs
         sender_ids = []
@@ -64,11 +65,15 @@ async def gateway_login(body: GatewayLoginRequest) -> GatewayLoginResponse:
 
 @router.get("/balance/stored")
 async def get_stored_balance() -> APIResponse:
-    """Last balance kwtSMS reported, without calling kwtSMS."""
+    """Last balance kwtSMS reported and whether it refused the saved login, without calling kwtSMS."""
+    refused = await login_refused()
     sync = await get_sync_data("balance")
     if not sync:
-        return APIResponse(success=False, message="No stored balance")
-    return APIResponse(success=True, data={"balance": sync["data"], "synced_at": sync["synced_at"]})
+        return APIResponse(success=False, message="No stored balance", data={"login_refused": refused})
+    return APIResponse(
+        success=True,
+        data={"balance": sync["data"], "synced_at": sync["synced_at"], "login_refused": refused},
+    )
 
 
 @router.get("/balance")

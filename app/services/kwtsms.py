@@ -11,7 +11,7 @@ from app.config import (
     KWTSMS_RATE_LIMIT_SECONDS,
     get_settings,
 )
-from app.database import set_sync_data
+from app.database import get_sync_data, set_sync_data
 from app.utils.logger import get_logger
 from app.utils.message import clean_message
 from app.utils.phone import mask_phone, normalize_phone, verify_local
@@ -55,13 +55,21 @@ class KwtSMSError(Exception):
         super().__init__(self.message)
 
 
+async def login_refused() -> bool:
+    """True when kwtSMS refused the saved login at its last answer."""
+    sync = await get_sync_data("login_refused")
+    return bool(sync and sync["data"])
+
+
 class KwtSMSClient:
     """Client for the kwtSMS REST API.
 
     Uses exactly 5 endpoints: balance, senderid, coverage, send, validate.
     """
 
-    def __init__(self, username: str, password: str):
+    def __init__(self, username: str, password: str, saved: bool = True):
+        # saved=False: a login that is only being tried, its result says nothing about the saved one
+        self._saved = saved
         self._username = username
         self._password = password
         settings = get_settings()
@@ -75,6 +83,19 @@ class KwtSMSClient:
 
     async def close(self):
         await self._client.aclose()
+
+    async def _note_login(self, body) -> None:
+        """Remember whether kwtSMS refuses the saved login. Never raises: a sent message stays sent."""
+        if not self._saved or not isinstance(body, dict):
+            return
+        refused = body.get("code") == "ERR003"
+        if not refused and body.get("result") != "OK":
+            return
+        try:
+            if refused != await login_refused():
+                await set_sync_data("login_refused", refused)
+        except Exception as e:
+            await logger.error(f"Failed to save the login state: {type(e).__name__}")
 
     async def _request(self, endpoint: str, payload: dict) -> dict:
         """Send a POST request to the kwtSMS API with rate limiting."""
@@ -98,6 +119,7 @@ class KwtSMSClient:
             self._last_request_time = time.monotonic()
             response.raise_for_status()
             data = response.json()
+            await self._note_login(data)
             await logger.debug(f"kwtSMS response: /{endpoint}/ status={response.status_code}")
             return data
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
@@ -117,6 +139,7 @@ class KwtSMSClient:
             if (400 <= status < 500 and isinstance(body, dict) and body.get("result") == "ERROR"
                     and str(body.get("code", "")).startswith("ERR")):
                 await logger.error(f"kwtSMS refused: /{endpoint}/ code={body['code']}")
+                await self._note_login(body)
                 raise KwtSMSError(str(body.get("description") or body["code"]), code=body["code"])
             await logger.error(f"kwtSMS HTTP error: /{endpoint}/ status={status}")
             # a 4xx is a refusal; 408 and anything else leaves the outcome open

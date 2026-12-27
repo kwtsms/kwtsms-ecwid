@@ -18,6 +18,7 @@
   "gateway.username": "API Username",
   "gateway.password": "API Password",
   "gateway.login": "Login / Verify",
+  "gateway.login_refused": "kwtSMS refused the saved API username or API password. No SMS is sent. Click Disconnect on the Gateway tab, then log in again.",
   "gateway.connected": "Connected",
   "gateway.disconnected": "Disconnected",
   "gateway.disconnect": "Disconnect",

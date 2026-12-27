@@ -57,6 +57,8 @@
       </button>
     </div>
 
+    <div id="login-refused" class="alert alert-error" role="alert" style="display:none;margin:16px 16px 0" data-i18n="gateway.login_refused">kwtSMS refused the saved API username or API password. No SMS is sent. Click Disconnect on the Gateway tab, then log in again.</div>
+
     <!-- Tab: General -->
     <div class="tab-content active" id="tab-general">
       <div class="named-area">
@@ -108,7 +110,7 @@
         </div>
         <div class="named-area__body">
           <div id="gateway-connected" style="display:none" class="status-banner success">
-            <span data-i18n="gateway.connected">Connected</span>
+            <span id="gateway-state" data-i18n="gateway.connected">Connected</span>
             <span id="gateway-balance-display"></span>
             <button class="btn btn-sm btn-danger" onclick="Gateway.disconnect()" data-i18n="gateway.disconnect">Disconnect</button>
           </div>
