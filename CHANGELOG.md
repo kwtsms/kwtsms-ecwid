@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Arabic: test mode, Sender ID and queue use the same words as the kwtSMS account.
 - Test mode hint updated (English and Arabic).
 - A notice shows when kwtSMS refuses the saved API username or API password.
+- Payment and shipping SMS go to the recipient chosen for the event. With "both", the admin numbers also get them: check your choice after the update.
 
 ## [1.0.0] - 2026-03-18
 
