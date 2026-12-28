@@ -7,15 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- A notice shows when kwtSMS refuses the saved API username or API password.
-
-### Fixed
-
-- Bug fixes.
-
-## [1.0.1] - 2026-12-20
+## [1.0.1] - 2026-12-30
 
 ### Fixed
 - Decimal credit values (for example 1.5 credits per SMS) are now kept in the balance and SMS log instead of being cut to whole numbers. No upgrade step needed.
@@ -32,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - UI colours now use --kwtsms-* theme tokens (light values unchanged); the privacy policy page follows the OS dark setting.
 - Arabic: test mode, Sender ID and queue use the same words as the kwtSMS account.
 - Test mode hint updated (English and Arabic).
+- A notice shows when kwtSMS refuses the saved API username or API password.
 
 ## [1.0.0] - 2026-03-18
 
