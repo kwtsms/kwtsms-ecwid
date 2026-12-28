@@ -91,6 +91,20 @@ class EcwidClient:
             await logger.error(f"Failed to fetch order {order_id}: {e}")
             raise
 
+    async def custom_status_names(self) -> dict:
+        """Names the store gave its custom order statuses, by code: name plus translations. Empty when Ecwid does not answer."""
+        try:
+            response = await self._client.get("/profile/order_statuses")
+            response.raise_for_status()
+            return {
+                i["statusId"]: {**(i.get("nameTranslated") or {}), "name": i["name"]}
+                for i in response.json().get("items", [])
+                if i.get("name")
+            }
+        except Exception as e:
+            await logger.warning(f"Failed to fetch order status names: {type(e).__name__}")
+            return {}
+
     async def get_store_profile(self) -> dict:
         """Fetch the store profile."""
         try:

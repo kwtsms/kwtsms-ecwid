@@ -494,6 +494,7 @@ var Templates = (function () {
   function save() {
     var eventType = document.getElementById('template-event-type').value;
     var body = document.getElementById('template-body').value;
+    if (!body.trim()) { Toast.show(i18n('templates.empty'), 'error'); return; }
     var fn = _currentTemplateId
       ? API.put('/api/templates/' + _currentTemplateId, { body: body })
       : API.post('/api/templates', { event_type: eventType, lang: _currentLang, body: body });
@@ -505,7 +506,7 @@ var Templates = (function () {
 
   function preview() {
     var body = document.getElementById('template-body').value;
-    API.post('/api/templates/preview', { body: body, lang: _currentLang }).then(function (res) {
+    API.post('/api/templates/preview', { body: body, lang: _currentLang, event_type: document.getElementById('template-event-type').value }).then(function (res) {
       var previewEl = document.getElementById('template-preview');
       var previewText = document.getElementById('preview-text');
       previewText.textContent = res.preview || '';
@@ -597,7 +598,8 @@ var Integrations = (function () {
 
     _events.forEach(function (ev) {
       var cfg = _configs[ev.key] || {};
-      var enabled = cfg.enabled !== false;
+      // no saved choice = the app sends nothing for this event, so show it off
+      var enabled = cfg.enabled === true;
       var recipient = cfg.recipient || 'both';
 
       var checkbox = el('input', { type: 'checkbox', id: 'int-enabled-' + ev.key });

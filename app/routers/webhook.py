@@ -82,6 +82,9 @@ async def _process_order_event(payload: EcwidWebhookPayload) -> None:
         try:
             order_raw = await ecwid.get_order(payload.entityId)
             order = ecwid.extract_order_data(order_raw)
+            codes = [order.get("payment_status", ""), *(str(v) for v in (payload.data or {}).values())]
+            if any(c.startswith("CUSTOM_") for c in codes):
+                order["status_names"] = await ecwid.custom_status_names()
         except Exception as e:
             await logger.error(f"Failed to fetch order {payload.entityId}: {e}")
             return
