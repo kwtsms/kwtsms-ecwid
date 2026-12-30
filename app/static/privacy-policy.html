@@ -4,14 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Privacy Policy: kwtSMS for Ecwid</title>
+  <meta name="color-scheme" content="light dark">
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 800px; margin: 40px auto; padding: 0 24px; color: #222; line-height: 1.7; }
-    h1 { font-size: 1.8rem; border-bottom: 2px solid #e85d26; padding-bottom: 12px; }
-    h2 { font-size: 1.2rem; margin-top: 2rem; color: #333; }
+    /* colours moved to --kwtsms-* tokens (light values on :root, dark under prefers-color-scheme); standalone page so it follows the OS theme. Why: light and dark automatically. */
+    :root { --kwtsms-bg: #fff; --kwtsms-text: #222; --kwtsms-heading: #333; --kwtsms-muted: #888; --kwtsms-accent: #e85d26; }
+    @media (prefers-color-scheme: dark) {
+      :root { --kwtsms-bg: #16181d; --kwtsms-text: #e6e8ec; --kwtsms-heading: #f2f3f5; --kwtsms-muted: #9aa0aa; --kwtsms-accent: #ff8a5c; }
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 800px; margin: 40px auto; padding: 0 24px; color: var(--kwtsms-text, #222); background: var(--kwtsms-bg, #fff); line-height: 1.7; }
+    h1 { font-size: 1.8rem; border-bottom: 2px solid var(--kwtsms-accent, #e85d26); padding-bottom: 12px; }
+    h2 { font-size: 1.2rem; margin-top: 2rem; color: var(--kwtsms-heading, #333); }
     p, li { font-size: 0.95rem; }
     ul { padding-left: 1.5rem; }
-    a { color: #e85d26; }
-    .updated { color: #888; font-size: 0.85rem; margin-top: -8px; }
+    a { color: var(--kwtsms-accent, #e85d26); }
+    .updated { color: var(--kwtsms-muted, #888); font-size: 0.85rem; margin-top: -8px; }
   </style>
 </head>
 <body>

@@ -66,3 +66,6 @@ Gemfile.lock
 *.pem
 *.key
 credentials.json
+
+# Session notes
+.remember/

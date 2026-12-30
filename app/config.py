@@ -15,6 +15,14 @@ class Settings(BaseSettings):
 
     ecwid_app_id: str = ""
     ecwid_client_secret: str = ""
+    # the one store this installation serves (text, so an empty value in .env is allowed)
+    ecwid_store_id: str = ""
+    # seconds an iframe payload stays usable after its first use, 0 = no limit
+    ecwid_payload_max_age: int = 3600
+    # origins allowed to show the settings page in a frame, space separated
+    ecwid_frame_ancestors: str = "https://my.ecwid.com"
+    # local tests only: skips the /api login for requests from this machine
+    dev_no_auth: bool = False
 
     kwtsms_api_base_url: str = "https://www.kwtsms.com/API"
     kwtsms_default_username: str = ""
@@ -37,8 +45,6 @@ def get_settings() -> Settings:
 
 # kwtSMS rate limits
 KWTSMS_RATE_LIMIT_SECONDS = 0.5
-KWTSMS_BATCH_SIZE = 200
-KWTSMS_BATCH_DELAY = 0.2
 KWTSMS_MIN_SEND_INTERVAL = 15
 
 # Ecwid API

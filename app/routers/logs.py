@@ -64,6 +64,7 @@ async def get_log_stats() -> dict:
     sent = await fetch_one("SELECT COUNT(*) as cnt FROM sms_log WHERE status = 'sent'")
     failed = await fetch_one("SELECT COUNT(*) as cnt FROM sms_log WHERE status = 'failed'")
     test = await fetch_one("SELECT COUNT(*) as cnt FROM sms_log WHERE status = 'test'")
+    unknown = await fetch_one("SELECT COUNT(*) as cnt FROM sms_log WHERE status = 'unknown'")
     today = await fetch_one("SELECT COUNT(*) as cnt FROM sms_log WHERE created_at >= date('now')")
     this_month = await fetch_one(
         "SELECT COUNT(*) as cnt FROM sms_log WHERE created_at >= date('now', 'start of month')"
@@ -74,6 +75,7 @@ async def get_log_stats() -> dict:
         "sent": sent["cnt"] if sent else 0,
         "failed": failed["cnt"] if failed else 0,
         "test": test["cnt"] if test else 0,
+        "unknown": unknown["cnt"] if unknown else 0,
         "today": today["cnt"] if today else 0,
         "this_month": this_month["cnt"] if this_month else 0,
     }

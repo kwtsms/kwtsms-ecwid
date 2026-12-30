@@ -25,9 +25,11 @@ class GatewayLoginRequest(BaseModel):
 
 class GatewayLoginResponse(BaseModel):
     success: bool
-    balance: int | None = None
+    # float() not int() so decimal credits are kept
+    balance: float | None = None
     sender_ids: list[str] = []
     message: str = ""
+    code: str = ""  # why a login failed, so the page can word it in its own language
 
 
 class TestSMSRequest(BaseModel):
@@ -37,7 +39,8 @@ class TestSMSRequest(BaseModel):
 
 
 class BalanceResponse(BaseModel):
-    balance: int
+    # float() not int() so decimal credits are kept
+    balance: float
     synced_at: str
 
 
@@ -75,8 +78,9 @@ class SMSLogEntry(BaseModel):
     status: str
     api_response: str | None
     msg_id: str | None
-    points_charged: int
-    balance_after: int
+    # float() not int() so decimal credits are kept
+    points_charged: float
+    balance_after: float
 
 
 class SMSLogQuery(BaseModel):

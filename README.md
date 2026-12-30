@@ -30,7 +30,7 @@ All kwtSMS integrations: [kwtsms.com/integrations](https://www.kwtsms.com/integr
 
 ```bash
 cp .env.example .env
-# Edit .env: set APP_SECRET_KEY, ENCRYPTION_KEY, ECWID_APP_ID, ECWID_CLIENT_SECRET
+# Edit .env: set APP_SECRET_KEY, ENCRYPTION_KEY, ECWID_APP_ID, ECWID_CLIENT_SECRET, ECWID_STORE_ID
 docker compose -f docker/docker-compose.yml up -d
 ```
 
@@ -58,10 +58,24 @@ Ngrok dashboard: `http://localhost:4040`. Copy the tunnel URL and set it as `APP
 | `ECWID_APP_ID` | Yes | Client ID from Ecwid developer dashboard |
 | `ECWID_CLIENT_SECRET` | Yes | Client secret from Ecwid developer dashboard |
 | `ENCRYPTION_KEY` | Yes | Fernet key for credential encryption. Generate with: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+| `ECWID_STORE_ID` | Yes | The one Ecwid store this installation serves |
+| `ECWID_PAYLOAD_MAX_AGE` | No | Seconds an admin page link stays usable after its first use (default: `3600`, `0` = no limit) |
+| `ECWID_FRAME_ANCESTORS` | No | Origins allowed to frame the settings page (default: `https://my.ecwid.com`) |
+| `DEV_NO_AUTH` | No | Local tests only. Skips the API login for requests from this machine; needs `APP_HOST=127.0.0.1` and a non-production `APP_ENV` (default: `false`) |
 | `DATABASE_PATH` | No | SQLite database path (default: `./data/kwtsms_ecwid.db`) |
 | `KWTSMS_API_BASE_URL` | No | kwtSMS API base URL (default: `https://www.kwtsms.com/API`) |
 | `SYNC_HOUR` | No | Hour for daily sync job, 0-23 UTC (default: `3`) |
 | `SYNC_MINUTE` | No | Minute for daily sync job (default: `0`) |
+
+## Access and Stores
+
+One installation serves one store, set in `ECWID_STORE_ID`. Run a separate installation for each store.
+
+The settings page works only when opened from the Ecwid admin. Every `/api` request needs the session token the page receives then (`Authorization: Bearer ...`, valid for one hour).
+
+## Sending
+
+A send request is never repeated automatically, and a webhook event is processed once, also after a restart. If kwtSMS does not answer, the log shows "No answer": check the kwtSMS archive before sending again.
 
 ## API Endpoints
 
@@ -70,14 +84,15 @@ Ngrok dashboard: `http://localhost:4040`. Copy the tunnel URL and set it as `APP
 | `/health` | GET | Health check |
 | `/iframe` | GET | Settings page for Ecwid admin iframe |
 | `/webhook/ecwid` | POST | Ecwid webhook receiver |
+| `/auth/session` | POST | Exchange the Ecwid iframe payload for a session token |
 | `/api/settings` | GET, PUT | Plugin settings CRUD |
-| `/api/settings/init` | POST | Initialize from Ecwid iframe payload |
 | `/api/templates` | GET, POST | List and create SMS templates |
 | `/api/templates/{id}` | GET, PUT, DELETE | Single template operations |
 | `/api/templates/preview` | POST | Render template with sample data |
 | `/api/templates/seed` | POST | Seed default templates for all event types |
 | `/api/gateway/login` | POST | Verify kwtSMS credentials, fetch Sender IDs |
 | `/api/gateway/balance` | GET | Current SMS credit balance |
+| `/api/gateway/balance/stored` | GET | Last balance received, without calling kwtSMS |
 | `/api/gateway/senderids` | GET | Available Sender IDs |
 | `/api/gateway/coverage` | GET | Coverage data by country |
 | `/api/gateway/test-sms` | POST | Send test SMS (always test=1) |

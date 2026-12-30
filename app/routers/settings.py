@@ -2,13 +2,11 @@
 
 import json
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 
 from app.database import fetch_all, get_setting, set_setting
 from app.models import APIResponse, SettingResponse
-from app.services.ecwid import decrypt_payload
 from app.services.encryption import encrypt
-from app.config import get_settings
 from app.utils.logger import get_logger
 
 router = APIRouter()
@@ -33,9 +31,6 @@ _ALLOWED_SETTINGS_KEYS = {
     "kwtsms_username",
     "kwtsms_password",
     "kwtsms_sender_id",
-    # Ecwid (set by /init endpoint)
-    "ecwid_store_id",
-    "ecwid_access_token",
     # Integrations tab
     "integration_order.created",
     "integration_order.payment_updated",
@@ -107,50 +102,3 @@ async def update_bulk_settings(body: dict) -> APIResponse:
         updated += 1
     await logger.info(f"Bulk updated {updated} settings")
     return APIResponse(success=True, message=f"Updated {updated} settings")
-
-
-@router.post("/init")
-async def init_from_payload(request: Request) -> APIResponse:
-    """Initialize settings from Ecwid iframe encrypted payload.
-
-    Decrypts the Ecwid payload to extract store_id and access_token.
-    """
-    try:
-        body = await request.json()
-        payload_str = body.get("payload", "")
-    except Exception:
-        payload_str = request.query_params.get("payload", "")
-
-    if not payload_str:
-        return APIResponse(success=False, message="No payload provided")
-
-    settings = get_settings()
-    if not settings.ecwid_client_secret:
-        return APIResponse(success=False, message="Ecwid client secret not configured")
-
-    try:
-        decoded = decrypt_payload(payload_str, settings.ecwid_client_secret)
-    except ValueError as e:
-        await logger.error(f"Payload decryption failed: {e}")
-        return APIResponse(success=False, message="Failed to decrypt payload")
-
-    store_id = decoded.get("store_id", "")
-    access_token = decoded.get("access_token", "")
-    lang = decoded.get("lang", "en")
-
-    if store_id:
-        await set_setting("ecwid_store_id", str(store_id))
-    if access_token:
-        await set_setting("ecwid_access_token", encrypt(access_token))
-
-    # Load current settings for the response
-    all_rows = await fetch_all("SELECT key, value, updated_at FROM settings ORDER BY key")
-    current = {}
-    for row in all_rows:
-        current[row["key"]] = _mask_value(row["key"], row["value"])
-
-    return APIResponse(
-        success=True,
-        message="Initialized",
-        data={"store_id": store_id, "lang": lang, "settings": current},
-    )
